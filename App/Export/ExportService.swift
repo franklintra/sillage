@@ -63,10 +63,10 @@ enum ExportService {
         }
     }
 
-    /// One archive next to the files. iOS makes it: a coordinated reading "for uploading" turns a folder into a .zip.
+    /// One archive next to the files, so that it goes when they go. iOS makes it: a coordinated reading "for uploading" turns a folder into a .zip.
     static func zip(_ files: [URL], name: String) async throws -> URL {
-        let files = files, manager = FileManager.default
-        let folder = try newFolder(), content = folder.appending(path: name)
+        guard let folder = files.first?.deletingLastPathComponent() else { throw ExportProblem.nothing }
+        let manager = FileManager.default, content = folder.appending(path: name)
         try manager.createDirectory(at: content, withIntermediateDirectories: true)
         for file in files {
             try Task.checkCancellation()
