@@ -1,0 +1,5 @@
+// Your own values go in Config/Local.xcconfig (not in Git):
+//   APP_BUNDLE_ID = com.example.sillage
+//   DEVELOPMENT_TEAM = ABCDE12345
+APP_BUNDLE_ID = org.tranie.sillage
+#include? "Local.xcconfig"

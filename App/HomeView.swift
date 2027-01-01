@@ -1,0 +1,129 @@
+import SillageKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct HomeView: View {
+    @Environment(Exporter.self) private var exporter
+    @State private var choosing = false
+    @State private var confirming = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if exporter.asked { status } else { welcome }
+                Section {
+                    Button { choosing = true } label: {
+                        LabeledContent {
+                            Text(exporter.folderChosen ? "Chosen" : "In this app").foregroundStyle(.secondary)
+                        } label: { Label("Folder", systemImage: "folder") }
+                    }
+                    .foregroundStyle(.primary)
+                    NavigationLink { MeasuresView() } label: {
+                        LabeledContent {
+                            Text("\(HealthReader.measureTypes.count - exporter.off.count)")
+                        } label: { Label("Measures", systemImage: "waveform.path.ecg") }
+                    }
+                } footer: {
+                    Text("Choose a folder in iCloud Drive to find the files on your computer. Workouts are FIT files, and each day of measures is a JSON file.")
+                }
+                if exporter.asked {
+                    Section {
+                        Button("Write everything again", systemImage: "arrow.counterclockwise") { confirming = true }
+                            .confirmationDialog("Write every file again?", isPresented: $confirming, titleVisibility: .visible) {
+                                Button("Write everything again") { Task { await exporter.startOver() } }
+                            } message: { Text("The files that did not change stay as they are.") }
+                    }
+                }
+                Section { } footer: {
+                    Text("Sillage has no server and makes no network call. iOS keeps Apple Health closed while the iPhone is locked, so the files follow when you unlock it.")
+                }
+            }
+            .navigationTitle("Sillage")
+            .refreshable { await exporter.sync() }
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result { Task { await exporter.choose(url) } }
+            }
+        }
+    }
+
+    private var welcome: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
+                    .font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
+                Text("Your health data, as files you own").font(.title2.bold())
+                Text("Sillage reads Apple Health and writes each workout and each day in a folder of your choice. New data follows on its own.")
+                    .foregroundStyle(.secondary)
+                Button { Task { await exporter.authorize() } } label: {
+                    Text("Allow Apple Health").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large).accessibilityIdentifier("allow")
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        Section {
+            LabeledContent("Workouts", value: exporter.ledger.files.count.formatted())
+                .accessibilityIdentifier("workouts")
+            LabeledContent("Last export") {
+                if let last = exporter.ledger.lastRun { Text(last, format: .dateTime.day().month().hour().minute()) } else { Text("Not yet") }
+            }
+            switch exporter.phase {
+            case .idle: EmptyView()
+            case .workouts(let count): progress("Writing workouts: \(count)")
+            case .days: progress("Writing the last days")
+            case .history(let day): progress("Going back in time: \(day)")
+            }
+            if let problem = exporter.problem { Label(text(problem), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+        }
+        if !exporter.ledger.historyDone {
+            Section {
+                ProgressView(value: exporter.historyProgress) { Text("Past days") }
+            } footer: {
+                Text("The first export takes a while. Keep the app open, or let it go on when the iPhone charges.")
+            }
+        } else {
+            Section { Label("All past days are written", systemImage: "checkmark.circle.fill").foregroundStyle(.green).accessibilityIdentifier("done") }
+        }
+    }
+
+    private func progress(_ text: LocalizedStringKey) -> some View {
+        HStack { Text(text).foregroundStyle(.secondary); Spacer(); ProgressView() }
+    }
+
+    private func text(_ problem: Exporter.Problem) -> LocalizedStringKey {
+        switch problem {
+        case .folder: "The folder cannot be opened. Choose it again."
+        case .locked: "The iPhone was locked. The export goes on at the next unlock."
+        case .other(let message): "\(message)"
+        }
+    }
+}
+
+struct MeasuresView: View {
+    @Environment(Exporter.self) private var exporter
+    @State private var search = ""
+
+    private var names: [String] {
+        let all = HealthReader.quantities.map(\.metric.name) + HealthReader.events.map(\.kind.name)
+        return all.sorted().filter { search.isEmpty || $0.replacingOccurrences(of: "_", with: " ").localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(names, id: \.self) { name in
+                    Toggle(isOn: Binding(get: { !exporter.off.contains(name) },
+                                         set: { if $0 { exporter.off.remove(name) } else { exporter.off.insert(name) } })) {
+                        Text(verbatim: name.replacingOccurrences(of: "_", with: " "))
+                    }
+                }
+            } footer: { Text("A change applies to the next days that are written.") }
+        }
+        .searchable(text: $search)
+        .navigationTitle("Measures")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

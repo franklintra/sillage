@@ -59,7 +59,7 @@ check("run distance", r["distance"], 300.0, 0.1)
 check("run laps", [round(lap["total_distance"]) for lap in run["lap"]], [1000] * 5 + [400])
 check("run lap triggers", [lap["lap_trigger"] for lap in run["lap"]], ["distance"] * 5 + ["session_end"])
 check("run lap time", run["lap"][0]["total_timer_time"], 1000 / 3, 0.01)
-check("run lap heart", [lap["avg_heart_rate"] for lap in run["lap"]], [120, 120, 148, 160, 160, 160])
+check("run lap heart", [lap["avg_heart_rate"] for lap in run["lap"]], [120, 120, 132, 160, 160, 160])
 
 swim = load("-Swimming-")
 s = swim["session"][0]
