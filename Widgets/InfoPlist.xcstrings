@@ -1,0 +1,16 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSHealthShareUsageDescription": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les widgets de Sillage lisent tes mesures et tes séances pour les afficher. Rien n’est envoyé ailleurs."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
