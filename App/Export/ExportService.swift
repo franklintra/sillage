@@ -67,12 +67,14 @@ enum ExportService {
     static func zip(_ files: [URL], name: String) async throws -> URL {
         guard let folder = files.first?.deletingLastPathComponent() else { throw ExportProblem.nothing }
         let manager = FileManager.default, content = folder.appending(path: name)
+        let archive = folder.appending(path: name + ".zip")
+        // What a try that failed left behind.
+        for old in [content, archive] { try? manager.removeItem(at: old) }
         try manager.createDirectory(at: content, withIntermediateDirectories: true)
         for file in files {
             try Task.checkCancellation()
             try manager.linkItem(at: file, to: content.appending(path: file.lastPathComponent))
         }
-        let archive = folder.appending(path: name + ".zip")
         var problem: NSError?, failure: Error?
         NSFileCoordinator().coordinate(readingItemAt: content, options: .forUploading, error: &problem) { made in
             do { try manager.copyItem(at: made, to: archive) } catch { failure = error }
