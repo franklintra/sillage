@@ -12,3 +12,4 @@ export PATH=/opt/swift/usr/bin:$PATH
 swift test --package-path SillageKit 2>&1 | grep -E "✘|error:|Test run"
 swift run --package-path SillageKit sillage-samples build/samples >/dev/null 2>&1
 Tools/check-files.py build/samples | grep -E "FAIL|all files"
+Tools/check-reports.py build/samples/reports | grep -E "FAIL|all reports"

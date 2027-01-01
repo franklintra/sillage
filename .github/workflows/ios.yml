@@ -37,7 +37,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - uses: actions/download-artifact@v8
         with: {name: 'samples-${{ github.sha }}', path: build/samples}
-      - run: python3 Tools/strings.py --check && Tools/check-files.py build/samples
+      - run: python3 Tools/strings.py --check && Tools/check-files.py build/samples && Tools/check-reports.py build/samples/reports
   device:
     runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
     timeout-minutes: 40
