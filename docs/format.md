@@ -26,9 +26,26 @@ The session has developer fields, with the names that HealthFit uses where it ha
 - A day is a local day, in the time zone of the phone when the file is written.
 - An amount (steps, distance, energy, food) has one line per minute. The lines of a day add up to the total that Apple Health shows, so two devices do not count twice. `source` then names every device, separated by `|`.
 - A reading (heart rate, VO2 max, weight) has one line per sample.
-- An event (sleep, symptom) has `date`, `end`, `qty` in hours and `value`. For sleep, `value` is `in_bed`, `asleep`, `awake`, `core`, `deep` or `rem`. For the others, it is the number of HealthKit.
+- An event (sleep, symptom) has `date`, `end`, `qty` in hours and `value`. For sleep, `value` is `in_bed`, `asleep`, `awake`, `core`, `deep` or `rem`. For the others, it is the number of HealthKit. An event that still goes on, like a pregnancy, has no `end` and no `qty`.
+- The cycle has one event for each kind of entry: `menstrual_flow`, `intermenstrual_bleeding`, `cervical_mucus_quality`, `ovulation_test_result`, `contraceptive`, `pregnancy`, `lactation` and others. In `menstrual_flow`, `cycle_start` is true on the first day of a cycle.
+- `state_of_mind` has `qty`, the valence from -1 (very unpleasant) to 1 (very pleasant), `value`, which is `momentary_emotion` or `daily_mood`, and the lists `labels` and `associations`, in English.
+- `electrocardiogram` has `qty`, the average heart rate (absent when the Watch gave none), and `value`, the classification: `sinus_rhythm`, `atrial_fibrillation`, `inconclusive_low_heart_rate`, `inconclusive_high_heart_rate`, `inconclusive_poor_reading`, `inconclusive_other`, `not_set` or `unrecognized`. The curve is in a file of its own.
+- Medications are not in the files. iOS has a separate permission sheet for them, and it shows that sheet at each request, also to a person who takes none.
 - Percentages go from 0 to 100.
 - A measure with no data that day is not in the file, and a day with no data has no file.
+
+## Electrocardiograms: JSON
+
+Each one is a file, `ECG/<local date>-<local time>.json`:
+
+```json
+{"average_heart_rate": 61, "classification": "sinus_rhythm", "date": "2026-06-01 09:00:00 +0200", "end": "2026-06-01 09:00:30 +0200",
+ "sampling_frequency": 512, "source": "Apple Watch", "symptoms": "none", "units": "µV", "voltages": [12.5, 13.1, null]}
+```
+
+- `voltages` has one value every 1 / `sampling_frequency` seconds from `date`, for a lead similar to lead I. `null` is a value that the Watch did not give.
+- `symptoms` is `none`, `present` or `not_set`.
+- `average_heart_rate` and `sampling_frequency` are absent when Apple Health has none.
 
 ## On the iPhone
 
@@ -38,4 +55,5 @@ In a folder of iCloud Drive, the app removes its copy on the phone as soon as iC
 
 - A workout is written again for a day after its end, because the Watch sends the route and the last readings later.
 - Each run writes the last 3 days again, and once a day the last 14.
-- When you delete a workout in Apple Health, Sillage deletes its file.
+- When you delete a workout in Apple Health, Sillage deletes its file. The file of an electrocardiogram stays.
+- When an update adds kinds of data, the app asks for them once and reads the past days again. A day that has none of them keeps the same file.

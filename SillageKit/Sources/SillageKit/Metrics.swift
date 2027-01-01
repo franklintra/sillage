@@ -132,44 +132,102 @@ public struct Metric: Sendable, Hashable, Identifiable {
     ]
 }
 
-/// An event of Apple Health that has a duration or a level instead of an amount.
+/// An event of Apple Health: something with a duration, a level or a result instead of an amount.
 public struct EventKind: Sendable, Hashable, Identifiable {
     public let identifier: String
     public let name: String
+    /// What the values of HealthKit mean, by number. An empty word is a number that HealthKit does not use.
+    private let words: [String]
     public var id: String { name }
 
-    init(_ identifier: String, _ name: String) {
-        (self.identifier, self.name) = ("HKCategoryTypeIdentifier" + identifier, name)
+    private init(_ identifier: String, _ name: String, _ words: [String] = []) {
+        (self.identifier, self.name, self.words) = ("HKCategoryTypeIdentifier" + identifier, name, words)
     }
 
-    public static let sleep = EventKind("SleepAnalysis", "sleep_analysis")
+    /// The kinds that HealthKit keeps in a class of their own.
+    private init(own identifier: String, _ name: String, _ words: [String]) {
+        (self.identifier, self.name, self.words) = (identifier, name, words)
+    }
+
+    /// The word for a value ("deep", "mild"). nil when the kind has no levels.
+    public func text(_ value: Int) -> String? {
+        words.indices.contains(value) && !words[value].isEmpty ? words[value] : nil
+    }
+
+    /// Apple Health also keeps that something was not there: an hour without standing, "no headache".
+    public func isAbsence(_ value: Int) -> Bool {
+        ["idle", "not_present", "no_change", "none"].contains(text(value))
+    }
+
+    /// An event counts as hours. An electrocardiogram and a state of mind are readings.
+    public var isSum: Bool { self != .electrocardiogram && self != .stateOfMind }
+    /// The unit of the values in a report.
+    public var unit: String { self == .electrocardiogram ? "count/min" : self == .stateOfMind ? "valence" : "h" }
+    /// The unit in the daily files.
+    public var dayUnit: String { self == .sleep ? "stage" : isSum ? "event" : unit }
+
+    public static let sleep = EventKind("SleepAnalysis", "sleep_analysis", SleepStage.names)
+    /// Its reading is the average heart rate.
+    public static let electrocardiogram = EventKind(own: "HKElectrocardiogram", "electrocardiogram", [
+        "not_set", "sinus_rhythm", "atrial_fibrillation", "inconclusive_low_heart_rate", "inconclusive_high_heart_rate",
+        "inconclusive_poor_reading", "inconclusive_other",
+    ])
+    /// Its reading is the valence, from -1 (very unpleasant) to 1 (very pleasant).
+    public static let stateOfMind = EventKind(own: "HKStateOfMind", "state_of_mind", ["", "momentary_emotion", "daily_mood"])
+    public static let menstrualFlow = EventKind("MenstrualFlow", "menstrual_flow", bleeding)
 
     public static let all: [EventKind] = [
-        sleep,
-        EventKind("AppleStandHour", "apple_stand_hour"), EventKind("MindfulSession", "mindful_minutes"),
+        sleep, electrocardiogram, stateOfMind,
+        EventKind("AppleStandHour", "apple_stand_hour", ["stood", "idle"]), EventKind("MindfulSession", "mindful_minutes"),
         EventKind("HandwashingEvent", "handwashing"), EventKind("ToothbrushingEvent", "toothbrushing"),
         EventKind("HighHeartRateEvent", "high_heart_rate_event"), EventKind("LowHeartRateEvent", "low_heart_rate_event"),
         EventKind("IrregularHeartRhythmEvent", "irregular_heart_rhythm_event"),
         EventKind("LowCardioFitnessEvent", "low_cardio_fitness_event"),
         EventKind("SleepApneaEvent", "sleep_apnea_event"),
-        EventKind("AppleWalkingSteadinessEvent", "walking_steadiness_event"),
+        EventKind("AppleWalkingSteadinessEvent", "walking_steadiness_event", ["", "low", "very_low", "repeated_low", "repeated_very_low"]),
         EventKind("AudioExposureEvent", "environmental_audio_exposure_event"),
         EventKind("HeadphoneAudioExposureEvent", "headphone_audio_exposure_event"),
         EventKind("SexualActivity", "sexual_activity"),
-    ] + symptoms.map { EventKind($0.0, $0.1) }
+        // Cycle and pregnancy
+        menstrualFlow,
+        EventKind("IntermenstrualBleeding", "intermenstrual_bleeding"),
+        EventKind("PersistentIntermenstrualBleeding", "persistent_intermenstrual_bleeding"),
+        EventKind("ProlongedMenstrualPeriods", "prolonged_menstrual_periods"),
+        EventKind("IrregularMenstrualCycles", "irregular_menstrual_cycles"),
+        EventKind("InfrequentMenstrualCycles", "infrequent_menstrual_cycles"),
+        EventKind("CervicalMucusQuality", "cervical_mucus_quality", ["", "dry", "sticky", "creamy", "watery", "egg_white"]),
+        EventKind("OvulationTestResult", "ovulation_test_result", ["", "negative", "luteinizing_hormone_surge", "indeterminate", "estrogen_surge"]),
+        EventKind("ProgesteroneTestResult", "progesterone_test_result", result),
+        EventKind("PregnancyTestResult", "pregnancy_test_result", result),
+        EventKind("Contraceptive", "contraceptive", [
+            "", "unspecified", "implant", "injection", "intrauterine_device", "intravaginal_ring", "oral", "patch",
+        ]),
+        EventKind("Pregnancy", "pregnancy"), EventKind("Lactation", "lactation"),
+        EventKind("BleedingDuringPregnancy", "bleeding_during_pregnancy", bleeding),
+        EventKind("BleedingAfterPregnancy", "bleeding_after_pregnancy", bleeding),
+        EventKind("BleedingAfterMenopause", "bleeding_after_menopause", bleeding),
+        EventKind("MenopausalState", "menopausal_state", ["", "menopause", "perimenopause", "none"]),
+        // Symptoms that are not a matter of degree
+        EventKind("AppetiteChanges", "appetite_changes", ["unspecified", "no_change", "decreased", "increased"]),
+        EventKind("MoodChanges", "mood_changes", presence), EventKind("SleepChanges", "sleep_changes", presence),
+    ] + symptoms.map { EventKind($0.0, $0.1, ["unspecified", "not_present", "mild", "moderate", "severe"]) }
+
+    private static let bleeding = ["", "unspecified", "light", "medium", "heavy", "none"]
+    private static let result = ["", "negative", "positive", "indeterminate"]
+    private static let presence = ["present", "not_present"]
 
     private static let symptoms = [
-        ("AbdominalCramps", "abdominal_cramps"), ("Acne", "acne"), ("AppetiteChanges", "appetite_changes"),
+        ("AbdominalCramps", "abdominal_cramps"), ("Acne", "acne"),
         ("BladderIncontinence", "bladder_incontinence"), ("Bloating", "bloating"), ("BreastPain", "breast_pain"),
         ("ChestTightnessOrPain", "chest_tightness_or_pain"), ("Chills", "chills"), ("Constipation", "constipation"),
         ("Coughing", "coughing"), ("Diarrhea", "diarrhea"), ("Dizziness", "dizziness"), ("DrySkin", "dry_skin"),
         ("Fainting", "fainting"), ("Fatigue", "fatigue"), ("Fever", "fever"), ("GeneralizedBodyAche", "generalized_body_ache"),
         ("HairLoss", "hair_loss"), ("Headache", "headache"), ("Heartburn", "heartburn"), ("HotFlashes", "hot_flashes"),
         ("LossOfSmell", "loss_of_smell"), ("LossOfTaste", "loss_of_taste"), ("LowerBackPain", "lower_back_pain"),
-        ("MemoryLapse", "memory_lapse"), ("MoodChanges", "mood_changes"), ("Nausea", "nausea"), ("NightSweats", "night_sweats"),
+        ("MemoryLapse", "memory_lapse"), ("Nausea", "nausea"), ("NightSweats", "night_sweats"),
         ("PelvicPain", "pelvic_pain"), ("RapidPoundingOrFlutteringHeartbeat", "rapid_pounding_or_fluttering_heartbeat"),
         ("RunnyNose", "runny_nose"), ("ShortnessOfBreath", "shortness_of_breath"), ("SinusCongestion", "sinus_congestion"),
-        ("SkippedHeartbeat", "skipped_heartbeat"), ("SleepChanges", "sleep_changes"), ("SoreThroat", "sore_throat"),
+        ("SkippedHeartbeat", "skipped_heartbeat"), ("SoreThroat", "sore_throat"),
         ("VaginalDryness", "vaginal_dryness"), ("Vomiting", "vomiting"), ("Wheezing", "wheezing"),
     ]
 }
@@ -181,6 +239,13 @@ public struct Entry: Codable, Sendable, Equatable {
     public var qty: Double?
     public var value: String?
     public var source: String
+    /// Of a state of mind: what it felt like, and what it was about.
+    public var labels: [String]?
+    public var associations: [String]?
+    /// Of a menstrual flow: true on the first day of a cycle.
+    public var cycleStart: Bool?
+
+    enum CodingKeys: String, CodingKey { case date, end, qty, value, source, labels, associations, cycleStart = "cycle_start" }
 
     public init(date: Date, end: Date? = nil, qty: Double? = nil, value: String? = nil, source: String, zone: TimeZone) {
         self.date = Stamp.full(date, zone)
@@ -188,6 +253,62 @@ public struct Entry: Codable, Sendable, Equatable {
         self.qty = qty.map { ($0 * 1e6).rounded() / 1e6 }
         (self.value, self.source) = (value, source)
     }
+}
+
+/// The words of `HKStateOfMind`, by raw value less one.
+public enum MindWord {
+    public static func label(_ value: Int) -> String { word(labels, value) }
+    public static func association(_ value: Int) -> String { word(associations, value) }
+
+    private static func word(_ words: [String], _ value: Int) -> String {
+        words.indices.contains(value - 1) ? words[value - 1] : String(value)
+    }
+
+    private static let labels = [
+        "amazed", "amused", "angry", "anxious", "ashamed", "brave", "calm", "content", "disappointed", "discouraged", "disgusted",
+        "embarrassed", "excited", "frustrated", "grateful", "guilty", "happy", "hopeless", "irritated", "jealous", "joyful", "lonely",
+        "passionate", "peaceful", "proud", "relieved", "sad", "scared", "stressed", "surprised", "worried", "annoyed", "confident",
+        "drained", "hopeful", "indifferent", "overwhelmed", "satisfied",
+    ]
+    private static let associations = [
+        "community", "current_events", "dating", "education", "family", "fitness", "friends", "health", "hobbies", "identity", "money",
+        "partner", "self_care", "spirituality", "tasks", "travel", "work", "weather",
+    ]
+}
+
+/// One electrocardiogram, with its curve: a file of its own.
+public struct ElectrocardiogramFile: Codable, Sendable, Equatable {
+    public var date: String
+    public var end: String?
+    public var classification: String
+    public var averageHeartRate: Double?
+    /// `not_set`, `none` or `present`.
+    public var symptoms: String
+    /// Readings a second.
+    public var samplingFrequency: Double?
+    public var units = "µV"
+    /// In order, one every 1 / `samplingFrequency` seconds. null where the Watch gave none.
+    public var voltages: [Double?]
+    public var source: String
+    /// Not in the file.
+    public private(set) var fileName = ""
+
+    enum CodingKeys: String, CodingKey {
+        case date, end, classification, symptoms, units, voltages, source
+        case averageHeartRate = "average_heart_rate", samplingFrequency = "sampling_frequency"
+    }
+
+    public init(start: Date, end: Date, classification: Int, averageHeartRate: Double?, symptoms: Int, samplingFrequency: Double?,
+                voltages: [Double?], source: String, zone: TimeZone) {
+        (date, self.end) = (Stamp.full(start, zone), end > start ? Stamp.full(end, zone) : nil)
+        self.classification = EventKind.electrocardiogram.text(classification) ?? "unrecognized"
+        self.symptoms = symptoms == 1 ? "none" : symptoms == 2 ? "present" : "not_set"
+        (self.averageHeartRate, self.samplingFrequency) = (averageHeartRate, samplingFrequency)
+        self.voltages = voltages.map { $0.map { ($0 * 1000).rounded() / 1000 } }
+        (self.source, fileName) = (source, Stamp.fileName(start, zone) + ".json")
+    }
+
+    public func encoded() throws -> Data { try DayFile.encoder.encode(self) }
 }
 
 /// The measures of one local day, in the layout of the daily JSON of Health Auto Export, so that a
@@ -215,14 +336,150 @@ public struct DayFile: Codable, Sendable, Equatable {
 
     /// The same measures always give the same bytes, so an unchanged day is not written again.
     public func encoded() throws -> Data {
+        try Self.encoder.encode(self)
+    }
+
+    static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(self)
+        return encoder
     }
 }
 
 /// The names of `HKCategoryValueSleepAnalysis`, by raw value.
 public enum SleepStage {
-    private static let names = ["in_bed", "asleep", "awake", "core", "deep", "rem"]
+    static let names = ["in_bed", "asleep", "awake", "core", "deep", "rem"]
     public static func name(_ value: Int) -> String { names.indices.contains(value) ? names[value] : "unknown" }
+}
+
+/// Time asleep, from what several devices wrote about the same nights.
+public enum SleepTime {
+    /// One sample of sleep. `stage` is a name of `SleepStage`.
+    public struct Stretch: Sendable, Equatable {
+        public var start: Date
+        public var end: Date
+        public var stage: String
+        public var source: String
+        public init(_ start: Date, _ end: Date, stage: String, source: String) {
+            (self.start, self.end, self.stage, self.source) = (start, end, stage, source)
+        }
+    }
+
+    public struct Night: Sendable, Equatable {
+        /// Apart from each other and in order: their sum is the time asleep.
+        public var asleep: [DateInterval]
+        public var end: Date
+        public var hours: Double { asleep.reduce(0) { $0 + $1.duration } / 3600 }
+    }
+
+    private static let stages: Set = ["core", "deep", "rem"]
+    /// A longer time awake ends the night: what follows is a nap or the next night.
+    private static let pause: TimeInterval = 3 * 3600
+
+    /// In each night, a minute counts once. The source that knows the stages decides, also when it says
+    /// "awake"; the others only fill the minutes that it says nothing about.
+    public static func nights(_ stretches: [Stretch]) -> [Night] {
+        var groups: [[Stretch]] = [], last = Date.distantPast
+        for stretch in stretches.sorted(by: { $0.start < $1.start }) where stretch.end > stretch.start && stretch.stage != "in_bed" {
+            if groups.isEmpty || stretch.start.timeIntervalSince(last) > pause { groups.append([]) }
+            groups[groups.count - 1].append(stretch)
+            last = max(last, stretch.end)
+        }
+        return groups.compactMap { group in
+            let sources = Dictionary(grouping: group, by: \.source).map { name, all in
+                (name: name, hasStages: all.contains { stages.contains($0.stage) }, all: union(all.map { DateInterval(start: $0.start, end: $0.end) }),
+                 asleep: subtract(union(all.filter { $0.stage == "awake" }.map { DateInterval(start: $0.start, end: $0.end) }),
+                                  from: union(all.filter { $0.stage != "awake" }.map { DateInterval(start: $0.start, end: $0.end) })))
+            }.sorted {
+                if $0.hasStages != $1.hasStages { return $0.hasStages }
+                let (a, b) = (length($0.asleep), length($1.asleep))
+                return a == b ? $0.name < $1.name : a > b
+            }
+            var known: [DateInterval] = [], asleep: [DateInterval] = []
+            for source in sources {
+                asleep += subtract(known, from: source.asleep)
+                known = union(known + source.all)
+            }
+            asleep = union(asleep)
+            return asleep.last.map { Night(asleep: asleep, end: $0.end) }
+        }
+    }
+
+    private static func length(_ spans: [DateInterval]) -> TimeInterval { spans.reduce(0) { $0 + $1.duration } }
+
+    private static func union(_ spans: [DateInterval]) -> [DateInterval] {
+        var result: [DateInterval] = []
+        for span in spans.sorted(by: { $0.start < $1.start }) {
+            if let last = result.last, span.start <= last.end {
+                result[result.count - 1].end = max(last.end, span.end)
+            } else { result.append(span) }
+        }
+        return result
+    }
+
+    /// Both lists are unions: in order, without overlap.
+    private static func subtract(_ holes: [DateInterval], from spans: [DateInterval]) -> [DateInterval] {
+        spans.flatMap { span in
+            var start = span.start, pieces: [DateInterval] = []
+            for hole in holes where hole.end > span.start && hole.start < span.end {
+                if hole.start > start { pieces.append(DateInterval(start: start, end: hole.start)) }
+                start = max(start, hole.end)
+            }
+            if start < span.end { pieces.append(DateInterval(start: start, end: span.end)) }
+            return pieces
+        }
+    }
+}
+
+/// Cuts time in the steps of a report, in the calendar of the person: days from midnight, weeks from
+/// their first day, months from the first.
+public struct StepCalendar: Sendable {
+    public let grain: Grain
+    public let calendar: Calendar
+    public init(grain: Grain, calendar: Calendar) { (self.grain, self.calendar) = (grain, calendar) }
+
+    /// Shorter than a day. `raw` has no steps; asked for one, it gives minutes.
+    public var isFine: Bool { [.raw, .minute, .hour].contains(grain) }
+
+    public func step(_ date: Date) -> DateInterval {
+        let unit: Calendar.Component
+        switch grain {
+        case .raw, .minute, .hour:
+            // From midnight in real seconds, as HealthKit counts: the calendar gives an hour twice when the clocks change.
+            let size: TimeInterval = grain == .hour ? 3600 : 60, midnight = calendar.startOfDay(for: date)
+            return DateInterval(start: midnight.addingTimeInterval((date.timeIntervalSince(midnight) / size).rounded(.down) * size), duration: size)
+        case .day: unit = .day
+        case .week: unit = .weekOfYear
+        case .month: unit = .month
+        case .year: unit = .year
+        }
+        return calendar.dateInterval(of: unit, for: date) ?? DateInterval(start: date, duration: 86400)
+    }
+
+    /// The total of the amounts in each step.
+    public func sums(_ amounts: [(date: Date, value: Double)]) -> [MetricPoint] {
+        points(amounts) { MetricPoint(start: $0.start, end: $0.end, value: $1.reduce(0, +)) }
+    }
+
+    /// The average of the readings in each step, and the extremes.
+    public func averages(_ readings: [(date: Date, value: Double)]) -> [MetricPoint] {
+        points(readings) { MetricPoint(start: $0.start, end: $0.end, value: $1.reduce(0, +) / Double($1.count), low: $1.min(), high: $1.max()) }
+    }
+
+    /// The hours that the spans fill in each step. An event without a duration counts as 0 hours.
+    public func hours(_ spans: [DateInterval]) -> [MetricPoint] {
+        sums(spans.flatMap { span in
+            var pieces: [(date: Date, value: Double)] = [], start = span.start
+            repeat {
+                let stop = min(max(step(start).end, start.addingTimeInterval(1)), span.end)
+                pieces.append((start, stop.timeIntervalSince(start) / 3600))
+                start = stop
+            } while start < span.end
+            return pieces
+        })
+    }
+
+    private func points(_ items: [(date: Date, value: Double)], _ make: (DateInterval, [Double]) -> MetricPoint) -> [MetricPoint] {
+        Dictionary(grouping: items) { step($0.date) }.map { make($0.key, $0.value.map(\.value)) }.sorted { $0.start < $1.start }
+    }
 }
