@@ -66,13 +66,15 @@ struct MetricDetailView: View {
         let selected = touched.flatMap { date in loaded.buckets.last { $0.start <= date } }
         VStack(alignment: .leading, spacing: 12) {
             header(loaded, selected ?? shown.last ?? loaded.buckets[loaded.buckets.count - 1])
-            MeasureChart(history: loaded.history, buckets: loaded.buckets, step: loaded.step.component, selected: selected)
-                .chartScrollableAxes(.horizontal)
-                .chartXVisibleDomain(length: loaded.step.window)
-                .chartScrollPosition(x: $position)
-                .chartXSelection(value: $touched)
-                .frame(height: 300)
-                .accessibilityLabel(Text(verbatim: MeasureLook(name).title))
+            if loaded.buckets.count > 1 {
+                MeasureChart(history: loaded.history, buckets: loaded.buckets, step: loaded.step.component, selected: selected)
+                    .chartScrollableAxes(.horizontal)
+                    .chartXVisibleDomain(length: loaded.step.window)
+                    .chartScrollPosition(x: $position)
+                    .chartXSelection(value: $touched)
+                    .frame(height: 300)
+                    .accessibilityLabel(Text(verbatim: MeasureLook(name).title))
+            }
         }
         .padding()
         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))

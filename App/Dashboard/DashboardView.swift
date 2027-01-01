@@ -132,9 +132,12 @@ struct MeasureCard: View {
                 HStack(alignment: .firstTextBaseline) { newest; Spacer(minLength: 12); summary(.trailing) }
                 VStack(alignment: .leading, spacing: 4) { newest; summary(.leading) }
             }
-            MeasureChart(history: history, buckets: card.buckets, step: range.step, isSmall: true)
-                .frame(height: 110)
-                .accessibilityHidden(true)
+            // One point has no scale and no curve.
+            if card.buckets.count > 1 {
+                MeasureChart(history: history, buckets: card.buckets, step: range.step, isSmall: true)
+                    .frame(height: 110)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
