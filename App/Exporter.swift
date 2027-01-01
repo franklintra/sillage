@@ -88,6 +88,7 @@ final class Exporter {
             try await store.requestAuthorization(toShare: Self.shareTypes, read: HealthReader.readTypes)
             asked = true
             UserDefaults.standard.set(true, forKey: "asked")
+            UserDefaults.standard.set(HealthReader.names, forKey: "askedFor")
             observe()
             await sync()
         } catch { problem = .other(error.localizedDescription) }
@@ -100,9 +101,12 @@ final class Exporter {
         return []
     }
 
-    /// Asks again when iOS knows a measure that it did not before. It shows nothing when all is answered.
+    /// Asks once for the measures that were never asked for, after an update of iOS or of the app. Some, like
+    /// the blood pressure, can stay without an answer: asking at every launch would bring the sheet back each time.
     func askForNew() async {
-        guard asked, (try? await store.statusForAuthorizationRequest(toShare: Self.shareTypes, read: HealthReader.readTypes)) == .shouldRequest else { return }
+        let names = HealthReader.names, known = Set(UserDefaults.standard.stringArray(forKey: "askedFor") ?? [])
+        guard asked, !Set(names).isSubset(of: known) else { return }
+        UserDefaults.standard.set(names, forKey: "askedFor")
         try? await store.requestAuthorization(toShare: Self.shareTypes, read: HealthReader.readTypes)
     }
 
