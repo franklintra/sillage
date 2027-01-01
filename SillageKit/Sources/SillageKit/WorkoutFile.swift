@@ -353,8 +353,9 @@ public struct WorkoutFile {
         return sport.isOnFoot && !steps.isEmpty ? .number(steps.amount(span) / 2) : nil
     }
 
-    /// On foot, the strides over the time: the seconds without a step count too.
+    /// On foot and in the water, the strides or strokes over the time: the seconds without any count too.
     private func cadence(_ stats: Totals, _ span: Workout.Span, _ time: TimeInterval) -> Double? {
+        if sport.isSwimming { return strokes.isEmpty || time <= 0 ? nil : strokes.amount(span) / time * 60 }
         guard sport.isOnFoot else { return stats.cadence.average }
         return steps.isEmpty || time <= 0 ? nil : steps.amount(span) / 2 / time * 60
     }

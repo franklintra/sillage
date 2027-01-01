@@ -64,7 +64,7 @@ check("run lap heart", [lap["avg_heart_rate"] for lap in run["lap"]], [120, 120,
 swim = load("-Swimming-")
 s = swim["session"][0]
 for key, want in {"sport": "swimming", "sub_sport": "lap_swimming", "pool_length": 50.0, "num_active_lengths": 4, "total_distance": 200.0,
-                  "total_moving_time": 200.0, "enhanced_avg_speed": 200 / 300, "num_laps": 2}.items():
+                  "total_moving_time": 200.0, "enhanced_avg_speed": 200 / 300, "avg_cadence": 16, "num_laps": 2}.items():
     check(f"swim session {key}", s.get(key), want, 0.01)
 check("swim strokes", s.get("total_strokes") or s.get("total_cycles"), 80)
 check("swim lengths", [x["length_type"] for x in swim["length"]], ["active", "active", "idle", "active", "active", "idle"])
