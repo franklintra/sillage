@@ -12,6 +12,7 @@ struct Ledger: Codable {
     var format = Ledger.currentFormat
     var anchor: Data?                       // where the last reading of the workouts stopped
     var files: [UUID: String] = [:]         // workout to file
+    var curves: [UUID: String] = [:]        // electrocardiogram to file
     var written: [String: String] = [:]     // file to the digest of its bytes: an unchanged file is not written again
     var onPhone: Set<String> = []           // files whose copy on the phone can go once iCloud has them
     var spans: [String: [Date]] = [:]       // measure to its first and last reading, so that the history skips the others
@@ -32,6 +33,7 @@ struct Ledger: Codable {
         format = read(.format, 1)
         anchor = read(.anchor, nil)
         files = read(.files, [:])
+        curves = read(.curves, [:])
         written = read(.written, [:])
         onPhone = read(.onPhone, [])
         spans = read(.spans, [:])
@@ -108,6 +110,11 @@ final class Exporter {
         guard asked, !Set(names).isSubset(of: known) else { return }
         UserDefaults.standard.set(names, forKey: "askedFor")
         try? await store.requestAuthorization(toShare: Self.shareTypes, read: HealthReader.readTypes)
+        // The past days were written without them.
+        current?.cancel()
+        await current?.value
+        (ledger.historyNext, ledger.historyFirst, ledger.historyDone, ledger.days) = (nil, nil, false, 0)
+        try? save()
     }
 
     /// Called at every launch: HealthKit forgets the observers of an app that ended.
@@ -199,7 +206,7 @@ final class Exporter {
     private func moveOut(_ folder: Folder) async throws {
         guard !folder.isOwn else { return }
         for old in [Folder.own, Folder.former] {
-            for part in ["Workouts", "Metrics"] {
+            for part in ["Workouts", "Metrics", "ECG"] {
                 let place = old.root.appending(path: part)
                 guard let names = try? FileManager.default.contentsOfDirectory(atPath: place.path) else { continue }
                 for some in Self.batches(names.filter { $0.hasSuffix(".fit") || $0.hasSuffix(".json") }) {
@@ -325,10 +332,19 @@ final class Exporter {
     private func exportDay(_ date: Date, _ folder: Folder, skip: Set<String> = []) async throws -> Bool {
         try Task.checkCancellation()
         let calendar = Calendar.current, start = calendar.startOfDay(for: date)
-        let day = try await reader.day(start, calendar.date(byAdding: .day, value: 1, to: start)!, zone: calendar.timeZone, without: off.union(skip))
+        let end = calendar.date(byAdding: .day, value: 1, to: start)!
+        let day = try await reader.day(start, end, zone: calendar.timeZone, without: off.union(skip))
         guard !day.isEmpty else { return false }
         let data = try await Task.detached { try day.encoded() }.value
         try await write(data, "Metrics/\(Stamp.day(start, calendar.timeZone)).json", folder)
+        if day.data.metrics.contains(where: { $0.name == EventKind.electrocardiogram.name }) {
+            for (id, file) in try await reader.electrocardiograms(start, end, zone: calendar.timeZone) {
+                // The name holds the local time: the first one stays when the phone changes its time zone.
+                let path = ledger.curves[id] ?? "ECG/" + file.fileName
+                try await write(try await Task.detached { try file.encoded() }.value, path, folder)
+                ledger.curves[id] = path
+            }
+        }
         return true
     }
 
