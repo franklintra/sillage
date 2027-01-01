@@ -76,6 +76,7 @@ final class Exporter {
     private var observers: [HKObserverQuery] = []
     private var current: Task<Void, Never>?
     private var again = false
+    private var wantsHistory = false
     private let ledgerURL = URL.applicationSupportDirectory.appending(path: "ledger.json")
 
     /// A Watch sends the route and the last readings of a workout after the workout itself.
@@ -176,23 +177,30 @@ final class Exporter {
 
     // MARK: - Running
 
-    /// One run at a time. A call during a run asks for one more.
+    /// One run at a time. A call during a run asks for one more, with the history as soon as one caller wants it:
+    /// at a launch, HealthKit often wakes the app just before its screen is active, and that first run leaves the history out.
     func sync(history: Bool = true) async {
         guard asked else { return }
+        wantsHistory = wantsHistory || history
         if let current {
             again = true
-            return await current.value
+            await current.value
+            // iOS stopped that run before it came to this call.
+            if again, !Task.isCancelled { await sync(history: history) }
+            return
         }
         let task = Task {
             repeat {
                 again = false
-                await run(history: history)
+                await run(history: wantsHistory)
             } while again && !Task.isCancelled
             // Here and not after the wait: whoever waits for the end can start a new run at once.
             current = nil
+            wantsHistory = false
             phase = .idle
             WidgetCenter.shared.reloadAllTimelines()
         }
+        again = false
         current = task
         await task.value
     }
