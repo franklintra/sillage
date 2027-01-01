@@ -35,7 +35,7 @@ struct HomeView: View {
                     }
                 }
                 Section { } footer: {
-                    Text("Sillage has no server and makes no network call. iOS keeps Apple Health closed while the iPhone is locked, so the files follow when you unlock it.")
+                    Text("Sillage has no server. Only the maps of your routes load from the network, from Apple. iOS keeps Apple Health closed while the iPhone is locked, so the files follow when you unlock it.")
                 }
             }
             .navigationTitle("Sillage")
@@ -110,8 +110,8 @@ struct MeasuresView: View {
     @State private var search = ""
 
     private var names: [String] {
-        let all = HealthReader.quantities.map(\.metric.name) + HealthReader.events.map(\.kind.name)
-        return all.sorted().filter { search.isEmpty || $0.replacingOccurrences(of: "_", with: " ").localizedCaseInsensitiveContains(search) }
+        HealthReader.names.filter { search.isEmpty || MeasureNames.title($0).localizedStandardContains(search) }
+            .sorted { MeasureNames.title($0).localizedStandardCompare(MeasureNames.title($1)) == .orderedAscending }
     }
 
     var body: some View {
@@ -120,7 +120,7 @@ struct MeasuresView: View {
                 ForEach(names, id: \.self) { name in
                     Toggle(isOn: Binding(get: { !exporter.off.contains(name) },
                                          set: { if $0 { exporter.off.remove(name) } else { exporter.off.insert(name) } })) {
-                        Text(verbatim: name.replacingOccurrences(of: "_", with: " "))
+                        Text(verbatim: MeasureNames.title(name))
                     }
                 }
             } footer: { Text("A change applies to the next days that are written.") }

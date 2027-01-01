@@ -15,7 +15,7 @@ public struct WorkoutFile {
     let distance: RunningTotal
     let steps: RunningTotal
     let strokes: RunningTotal
-    private let pauses: [Workout.Span]
+    let pauses: [Workout.Span]
 
     struct Second {
         var time: Date

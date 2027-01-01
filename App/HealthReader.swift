@@ -26,8 +26,10 @@ struct HealthReader: Sendable {
 
     static var measureTypes: [HKSampleType] { quantities.map(\.type) + events.map(\.type) }
     static var readTypes: Set<HKObjectType> {
-        Set(measureTypes as [HKObjectType] + [HKObjectType.workoutType(), HKSeriesType.workoutRoute()])
+        Set(measureTypes as [HKObjectType] + [HKObjectType.workoutType(), HKSeriesType.workoutRoute()] + traits)
     }
+    /// For the heart rate zones and the training load.
+    private static var traits: [HKObjectType] { [HKCharacteristicType(.dateOfBirth), HKCharacteristicType(.biologicalSex)] }
 
     // MARK: - Workouts
 
@@ -321,6 +323,9 @@ struct HealthReader: Sendable {
         }
         return names
     }
+
+    /// Everything that the person is asked about once. A name that an update adds brings the sheet back.
+    static var asked: [String] { names + traits.map(\.identifier) }
 
     static var names: [String] { quantities.map(\.metric.name) + events.map(\.kind.name) }
 

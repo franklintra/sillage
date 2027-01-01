@@ -1,15 +1,8 @@
 import Foundation
 
-/// A workout second by second, with the rules of `WorkoutFile`: a reading is held for a short time,
-/// nothing is made up, and a pause has no seconds.
+/// A workout second by second, as in its FIT file, for the other formats.
 struct WorkoutTrack {
-    struct Moment {
-        var time: Date
-        var heartRate, power, speed, distance, altitude: Double?
-        /// Strides (two steps) or turns of the pedals a minute.
-        var cadence: Double?
-        var point: RoutePoint?
-    }
+    typealias Moment = WorkoutFile.Second
 
     struct Lap {
         var span: Workout.Span
@@ -31,23 +24,14 @@ struct WorkoutTrack {
     let distance: RunningTotal
     let steps: RunningTotal
     let pauses: [Workout.Span]
+    /// The cadence is in strides (two steps) or turns of the pedals a minute.
     let moments: [Moment]
 
     init(_ workout: Workout) {
-        self.workout = workout
-        pauses = workout.pauses.filter { $0.end > $0.start }.sorted { $0.start < $1.start }
-        steps = RunningTotal(workout.steps)
-        var metres = workout.distances
-        let route = Self.route(workout)
-        if metres.isEmpty, route.count > 1 {
-            metres = zip(route, route.dropFirst()).map { Reading($0.time, $1.time, Climb.metres($0, $1)) }
-        }
-        let measured = metres.reduce(0) { $0 + max(0, $1.value) }
-        if let total = workout.distance, total > 0, measured > 0 {
-            metres = metres.map { Reading($0.start, $0.end, $0.value * total / measured) }
-        }
-        distance = RunningTotal(metres)
-        moments = Self.moments(workout, route, distance, pauses)
+        var workout = workout
+        workout.route = Self.route(workout)
+        let file = WorkoutFile(workout)
+        (self.workout, distance, steps, pauses, moments) = (workout, file.distance, file.steps, file.pauses, file.seconds())
     }
 
     /// The points that a map can show, oldest first.
@@ -57,44 +41,9 @@ struct WorkoutTrack {
 
     static func isPaused(_ time: Date, _ pauses: [Workout.Span]) -> Bool { pauses.contains { $0.start <= time && time < $0.end } }
 
-    private static func moments(_ workout: Workout, _ route: [RoutePoint], _ distance: RunningTotal, _ pauses: [Workout.Span]) -> [Moment] {
-        let first = workout.start.timeIntervalSince1970.rounded(.down)
-        let length = workout.end.timeIntervalSince1970.rounded(.down) - first
-        guard length >= 0, length < 7 * 86400 else { return [] }
-        var heart = HeldSeries(workout.heartRate, hold: WorkoutFile.hold), power = HeldSeries(workout.power, hold: WorkoutFile.hold)
-        var speed = HeldSeries(workout.speed, hold: WorkoutFile.hold), cadence = Self.cadence(workout)
-        var pace = HeldSeries(rates(workout.distances, 1), hold: 0)
-        var place = 0
-        var result: [Moment] = []
-        for second in 0...Int(length) {
-            let time = Date(timeIntervalSince1970: first + Double(second))
-            var moment = Moment(time: time)
-            (moment.heartRate, moment.power, moment.cadence) = (heart.value(at: time), power.value(at: time), cadence.value(at: time))
-            while place + 1 < route.count, route[place + 1].time <= time.addingTimeInterval(0.999) { place += 1 }
-            if place < route.count, abs(route[place].time.timeIntervalSince(time)) < 3 {
-                moment.point = route[place]
-                moment.altitude = route[place].altitude
-            }
-            let moving = pace.value(at: time)
-            moment.speed = speed.value(at: time) ?? moment.point?.speed.flatMap { $0 >= 0 ? $0 : nil } ?? moving
-            let measured = moment.heartRate != nil || moment.point != nil || moment.power != nil || moment.cadence != nil || moment.speed != nil
-            guard measured, !isPaused(time, pauses) else { continue }
-            if !distance.isEmpty { moment.distance = distance.value(at: time) }
-            result.append(moment)
-        }
-        return result
-    }
-
     static func cadence(_ workout: Workout) -> HeldSeries {
-        workout.sport.isOnFoot ? HeldSeries(rates(workout.steps, 30), hold: 0) : HeldSeries(workout.cyclingCadence, hold: WorkoutFile.hold)
-    }
-
-    /// Amount per second of each reading, times `factor`.
-    private static func rates(_ readings: [Reading], _ factor: Double) -> [Reading] {
-        readings.compactMap { reading in
-            let length = reading.end.timeIntervalSince(reading.start)
-            return length > 0 ? Reading(reading.start, reading.end, reading.value / length * factor) : nil
-        }
+        workout.sport.isOnFoot ? HeldSeries(WorkoutFile.rates(workout.steps).map { Reading($0.start, $0.end, $0.value * 30) }, hold: 0)
+            : HeldSeries(workout.cyclingCadence, hold: WorkoutFile.hold)
     }
 
     var totals: Totals {

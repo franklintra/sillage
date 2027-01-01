@@ -369,10 +369,13 @@ public enum SleepTime {
         /// Apart from each other and in order: their sum is the time asleep.
         public var asleep: [DateInterval]
         public var end: Date
+        /// Hours by stage: deep, core, rem, asleep (no stage known) and awake. Without awake, they add up to `hours`.
+        public var stages: [String: Double]
         public var hours: Double { asleep.reduce(0) { $0 + $1.duration } / 3600 }
     }
 
-    private static let stages: Set = ["core", "deep", "rem"]
+    /// Where two stages of one source overlap, the first of this list counts.
+    private static let stages = ["deep", "rem", "core"]
     /// A longer time awake ends the night: what follows is a nap or the next night.
     private static let pause: TimeInterval = 3 * 3600
 
@@ -387,21 +390,30 @@ public enum SleepTime {
         }
         return groups.compactMap { group in
             let sources = Dictionary(grouping: group, by: \.source).map { name, all in
-                (name: name, hasStages: all.contains { stages.contains($0.stage) }, all: union(all.map { DateInterval(start: $0.start, end: $0.end) }),
-                 asleep: subtract(union(all.filter { $0.stage == "awake" }.map { DateInterval(start: $0.start, end: $0.end) }),
-                                  from: union(all.filter { $0.stage != "awake" }.map { DateInterval(start: $0.start, end: $0.end) })))
+                func spans(_ wanted: (Stretch) -> Bool) -> [DateInterval] { union(all.filter(wanted).map { DateInterval(start: $0.start, end: $0.end) }) }
+                let awake = spans { $0.stage == "awake" }
+                return (name: name, hasStages: all.contains { stages.contains($0.stage) }, all: spans { _ in true }, awake: awake,
+                        asleep: subtract(awake, from: spans { $0.stage != "awake" }), stages: stages.map { stage in spans { $0.stage == stage } })
             }.sorted {
                 if $0.hasStages != $1.hasStages { return $0.hasStages }
                 let (a, b) = (length($0.asleep), length($1.asleep))
                 return a == b ? $0.name < $1.name : a > b
             }
-            var known: [DateInterval] = [], asleep: [DateInterval] = []
+            var known: [DateInterval] = [], asleep: [DateInterval] = [], hours: [String: Double] = [:]
             for source in sources {
-                asleep += subtract(known, from: source.asleep)
+                var rest = subtract(known, from: source.asleep)
+                asleep += rest
+                for (stage, spans) in zip(stages, source.stages) {
+                    let left = subtract(spans, from: rest)
+                    hours[stage, default: 0] += (length(rest) - length(left)) / 3600
+                    rest = left
+                }
+                hours["asleep", default: 0] += length(rest) / 3600
+                hours["awake", default: 0] += length(subtract(known, from: source.awake)) / 3600
                 known = union(known + source.all)
             }
             asleep = union(asleep)
-            return asleep.last.map { Night(asleep: asleep, end: $0.end) }
+            return asleep.last.map { Night(asleep: asleep, end: $0.end, stages: hours.filter { $0.value > 0.001 }) }
         }
     }
 

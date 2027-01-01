@@ -50,7 +50,7 @@ enum MeasureNames {
     /// A unit as people write it. The files keep those of `Metric`.
     static func unit(_ unit: String, of name: String) -> String {
         switch unit {
-        case "count/min": name.contains("heart") || name == "cardio_recovery" ? String(localized: "bpm") : "/min"
+        case "count/min": name.contains("heart") || ["cardio_recovery", "electrocardiogram"].contains(name) ? String(localized: "bpm") : "/min"
         case "count", "event", "valence": ""
         case "stage": "h"
         case "km/hr": "km/h"
@@ -62,7 +62,7 @@ enum MeasureNames {
         }
     }
 
-    /// The words of a report: measures (`measure.step_count`), sports, titles of columns.
+    /// The words of a report: measures (`measure.step_count`), kinds of events (`event.mild`), sports, titles of columns.
     static let translate: Translate = { word in
         if word.hasPrefix("measure.") { return title(String(word.dropFirst(8))) }
         return english[word] == nil ? Bundle.main.localizedString(forKey: word, value: word, table: nil) : title(word)

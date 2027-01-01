@@ -7,8 +7,8 @@
   "VO2 max": "VO2 max",
   "Weight": "Poids",
   "Blood oxygen": "Oxygène dans le sang",
-  "Respiratory rate": "Fréquence respiratoire",
-  "Walking and running": "Distance à pied",
+  "Breathing rate": "Fréquence respiratoire",
+  "Walking and running distance": "Distance à pied",
   "bpm": "bpm",
   "breaths/min": "resp./min",
   "per min": "par min",
@@ -81,8 +81,8 @@
   "Last workout": "Dernière séance",
   "The sport, time and distance of your last workout.": "Le sport, le temps et la distance de ta dernière séance.",
   "Average heart rate": "Fréquence cardiaque moyenne",
-  "Start time": "Heure de départ",
+  "Start time": "Début",
   "Maximum heart rate": "Fréquence cardiaque maximale",
-  "Your heart rates, for the training load. Left empty, they come from Apple Health.": "Tes fréquences cardiaques, pour la charge d’entraînement. Si tu les laisses vides, elles viennent d’Apple Santé.",
+  "Your heart rates, for the training load. Left empty, they are the default values of the app.": "Tes fréquences cardiaques, pour la charge d’entraînement. Si tu les laisses vides, ce sont les valeurs par défaut de l’app.",
   "Your fitness, your fatigue and the form that is left.": "Ta forme de fond, ta fatigue et la fraîcheur qui reste."
 }

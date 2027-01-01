@@ -9,8 +9,8 @@ private func series(_ name: String, _ points: [MetricPoint], isSum: Bool = false
     MetricSeries(name: name, unit: "count/min", isSum: isSum, points: points)
 }
 
-private func point(_ seconds: Double, _ value: Double, _ text: String? = nil) -> MetricPoint {
-    MetricPoint(start: midnight + seconds, end: midnight + seconds, value: value, text: text)
+private func point(_ seconds: Double, _ value: Double, _ text: String? = nil, from source: String? = nil) -> MetricPoint {
+    MetricPoint(start: midnight + seconds, end: midnight + seconds, value: value, text: text, source: source)
 }
 
 private func report(_ grain: Grain, _ series: [MetricSeries] = [], workouts: [Workout] = []) -> Report {
@@ -73,7 +73,7 @@ private func text(_ files: [ExportFile], _ name: String) throws -> String {
 }
 
 @Test func aTextOfACSVIsGuardedButNotANumber() throws {
-    let files = try ReportWriter.files(report(.raw, [series("body_temperature", [point(0, -3.5, "=cmd")])]), format: .csv)
+    let files = try ReportWriter.files(report(.raw, [series("body_temperature", [point(0, -3.5, from: "=cmd")])]), format: .csv)
     #expect(try text(files, "body_temperature.csv") == "\u{FEFF}Date,body temperature (/min),Source\r\n2026-06-01 00:00:00,-3.5,'=cmd\r\n")
 }
 
@@ -131,7 +131,7 @@ private func text(_ files: [ExportFile], _ name: String) throws -> String {
 }
 
 @Test func devicesThatCountTheSameStepsAreApart() {
-    let steps = series("step_count", [point(0, 100, "iPhone"), point(0, 110, "Watch"), point(60, 10, "Watch")], isSum: true)
+    let steps = series("step_count", [point(0, 100, from: "iPhone"), point(0, 110, from: "Watch"), point(60, 10, from: "Watch")], isSum: true)
     let summary = ReportTables(report(.raw, [steps]), { $0 }).summary()
     let totals = (0..<summary.count).map { summary.row($0) }.map { row -> String in
         guard case .text(let name) = row[0], case .number(let total) = row[3] else { return "" }
@@ -192,6 +192,11 @@ private final class Words: @unchecked Sendable {
         french.formUnion(try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file)).keys)
     }
     let words = Words()
+    for kind in EventKind.all where kind != .sleep {
+        let points = (0..<10).compactMap { kind.text($0) }.map { point(0, 1, $0) }
+        if !points.isEmpty { _ = try ReportWriter.files(report(.raw, [series(kind.name, points)]), format: .csv) { words.see($0) } }
+    }
+    for value in 1...38 { _ = words.see("event." + MindWord.label(value)) }
     let sleep = series("sleep_analysis", ["in_bed", "asleep", "awake", "core", "deep", "rem"].map { point(0, 1, $0) }, isSum: true)
     for var report in Samples.reports + [report(.raw, [sleep])] {
         report.title = "Summary"

@@ -61,7 +61,7 @@ extension MeasureHistory {
     /// The measures of `names` that have data, by name.
     static func read(_ names: [String], reader: HealthReader, from start: Date, to end: Date, calendar: Calendar = .current) async throws -> [String: MeasureHistory] {
         var result: [String: MeasureHistory] = [:]
-        let quantities = names.filter { name in Metric.quantities.contains { $0.name == name } }
+        let quantities = names.filter { name in Metric.quantities.contains { $0.name == name } || EventKind.all.contains { $0.name == name && !$0.isSum } }
         if !quantities.isEmpty {
             for series in try await reader.series(quantities, from: start, to: end, grain: .day, zone: calendar.timeZone) where !series.points.isEmpty {
                 let days = series.points.filter(\.value.isFinite).map { Day(date: calendar.startOfDay(for: $0.start), value: $0.value, low: $0.low, high: $0.high) }

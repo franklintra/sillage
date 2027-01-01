@@ -84,7 +84,7 @@ extension HealthReader {
         try await HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: type, predicate: Self.startsIn(start, end))], sortDescriptors: [SortDescriptor(\.startDate)]
         ).result(for: store).map {
-            MetricPoint(start: $0.startDate, end: $0.endDate, value: $0.quantity.doubleValue(for: unit) * metric.factor, text: $0.sourceRevision.source.name)
+            MetricPoint(start: $0.startDate, end: $0.endDate, value: $0.quantity.doubleValue(for: unit) * metric.factor, source: $0.sourceRevision.source.name)
         }
     }
 
@@ -142,10 +142,11 @@ extension HealthReader {
             let readings = samples.compactMap { sample -> MetricPoint? in
                 switch sample {
                 case let ecg as HKElectrocardiogram:
-                    Self.heartRate(ecg).map { MetricPoint(start: ecg.startDate, end: ecg.endDate, value: $0, text: kind.text(ecg.classification.rawValue) ?? "unrecognized") }
+                    Self.heartRate(ecg).map { MetricPoint(start: ecg.startDate, end: ecg.endDate, value: $0, text: kind.text(ecg.classification.rawValue) ?? "unrecognized",
+                                                            source: ecg.sourceRevision.source.name) }
                 case let mind as HKStateOfMind:
                     MetricPoint(start: mind.startDate, end: mind.endDate, value: mind.valence,
-                                text: ([kind.text(mind.kind.rawValue)].compactMap { $0 } + mind.labels.map { MindWord.label($0.rawValue) }.sorted()).joined(separator: ", "))
+                                text: ([kind.text(mind.kind.rawValue)].compactMap { $0 } + mind.labels.map { MindWord.label($0.rawValue) }.sorted()).joined(separator: ", "), source: mind.sourceRevision.source.name)
                 default: nil
                 }
             }
@@ -158,7 +159,7 @@ extension HealthReader {
         if isRaw {
             return all.map {
                 MetricPoint(start: $0.startDate, end: stop($0), value: stop($0).timeIntervalSince($0.startDate) / 3600,
-                            text: kind.text($0.value) ?? $0.sourceRevision.source.name)
+                            text: kind.text($0.value), source: $0.sourceRevision.source.name)
             }
         }
         var spans = all.filter { !kind.isAbsence($0.value) }.map { DateInterval(start: $0.startDate, end: stop($0)) }

@@ -5,7 +5,7 @@ import WidgetKit
 /// The widget cannot read the settings of the app, which would take an App Group.
 struct FormIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Form"
-    static let description = IntentDescription("Your heart rates, for the training load. Left empty, they come from Apple Health.")
+    static let description = IntentDescription("Your heart rates, for the training load. Left empty, they are the default values of the app.")
 
     @Parameter(title: "Maximum heart rate", inclusiveRange: (100, 240)) var maximum: Int?
     @Parameter(title: "Resting heart rate", inclusiveRange: (25, 110)) var resting: Int?

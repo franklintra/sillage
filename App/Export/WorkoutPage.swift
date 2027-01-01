@@ -22,7 +22,7 @@ struct WorkoutPage: Sendable {
     var altitude: [Line] = []
     var averageHeartRate: Double?
     var zones: [TimeInterval] = []
-    var limits: (zones: HeartZones, maximum: Double, resting: Double)?
+    var limits: HeartSettings?
     var splitLength = 1000.0
     var splits: [Split] = []
     var pace: Pace
@@ -48,7 +48,7 @@ struct WorkoutPage: Sendable {
         }
     }
 
-    init(_ w: Workout, _ summary: WorkoutSummary, _ heart: (zones: HeartZones, maximum: Double, resting: Double)?) {
+    init(_ w: Workout, _ summary: WorkoutSummary, _ heart: HeartSettings?) {
         (id, start, end, timeZone, source) = (w.id, w.start, w.end, w.timeZone, w.sourceName)
         fileName = w.fileName.hasSuffix(".fit") ? String(w.fileName.dropLast(4)) : w.fileName
         sport = MeasureNames.translate(w.sport.label)

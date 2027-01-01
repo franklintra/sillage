@@ -18,8 +18,8 @@ enum KeyMeasure: String, CaseIterable, Codable, Sendable, Identifiable {
         case .vo2Max: "VO2 max"
         case .weight: "Weight"
         case .bloodOxygen: "Blood oxygen"
-        case .respiratoryRate: "Respiratory rate"
-        case .walkingDistance: "Walking and running"
+        case .respiratoryRate: "Breathing rate"
+        case .walkingDistance: "Walking and running distance"
         }
     }
 
@@ -65,9 +65,9 @@ enum MeasureText {
         // Its number already says hours and minutes.
         if name == KeyMeasure.sleep.rawValue { return "" }
         return switch unit {
-        case "count", "appleEffortScore", "stage", "event": ""
+        case "count", "appleEffortScore", "stage", "event", "valence": ""
         case "count/min":
-            if name.contains("heart_rate") || name == "cardio_recovery" { String(localized: "bpm") }
+            if name.contains("heart_rate") || ["cardio_recovery", "electrocardiogram"].contains(name) { String(localized: "bpm") }
             else if name == KeyMeasure.respiratoryRate.rawValue { String(localized: "breaths/min") }
             else { String(localized: "per min") }
         case "degC": "°C"

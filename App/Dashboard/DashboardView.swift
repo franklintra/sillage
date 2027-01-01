@@ -7,12 +7,14 @@ struct DashboardView: View {
 
     @Environment(Exporter.self) private var exporter
     @State private var model = DashboardModel()
-    @State private var heart = HeartSettings.shared
     @State private var editing = false
     @AppStorage("dashboardRange") private var range = DashboardRange.month
     @AppStorage("dashboardCards") private var order = CardOrder()
+    // Only to read again when the page of a workout changes them.
+    @AppStorage(HeartSettings.maximumKey) private var maximum = 0.0
+    @AppStorage(HeartSettings.restingKey) private var resting = 0.0
 
-    private var key: DashboardModel.Key { .init(range: range, lastRun: exporter.ledger.lastRun, maximum: heart.maximum, resting: heart.resting) }
+    private var key: DashboardModel.Key { .init(range: range, lastRun: exporter.ledger.lastRun, maximum: maximum, resting: resting) }
     private var names: [String] { order.visible.filter { $0 == CardOrder.training ? model.training != nil : model.cards[$0] != nil } }
 
     var body: some View {

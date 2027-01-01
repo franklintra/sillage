@@ -14,10 +14,13 @@ public struct MetricPoint: Sendable, Equatable, Codable {
     public var value: Double
     public var low: Double?
     public var high: Double?
-    /// What an event was ("deep", "rem"), or the device of a raw reading.
+    /// What an event was ("deep", "mild"). Several words are separated by ", ".
     public var text: String?
-    public init(start: Date, end: Date, value: Double, low: Double? = nil, high: Double? = nil, text: String? = nil) {
-        (self.start, self.end, self.value, self.low, self.high, self.text) = (start, end, value, low, high, text)
+    /// The app or the device. Only raw readings have one.
+    public var source: String?
+    public init(start: Date, end: Date, value: Double, low: Double? = nil, high: Double? = nil, text: String? = nil, source: String? = nil) {
+        (self.start, self.end, self.value, self.low, self.high) = (start, end, value, low, high)
+        (self.text, self.source) = (text, source)
     }
 }
 

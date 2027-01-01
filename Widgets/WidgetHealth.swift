@@ -87,27 +87,21 @@ struct WidgetHealth: Sendable {
                                heartRate: workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: Self.perMinute))
     }
 
-    /// `maximum` and `resting`: nil takes them from Apple Health.
+    /// nil: the default of the app.
     func form(maximum: Double?, resting: Double?) async throws -> FormSnapshot? {
+        var settings = await HeartSettings.standard(store)
+        (settings.maximum, settings.resting) = (maximum ?? settings.maximum, resting ?? settings.resting)
         // After a year, a load weighs nothing in an average of 42 days.
         let start = calendar.date(byAdding: .year, value: -1, to: .now)
         let workouts = try await HKSampleQueryDescriptor(
             predicates: [.workout(HKQuery.predicateForSamples(withStart: start, end: nil, options: .strictStartDate))], sortDescriptors: [SortDescriptor(\.startDate)]
         ).result(for: store)
-        let heart = workouts.map { $0.statistics(for: HKQuantityType(.heartRate)) }
-        var low = resting
-        if low == nil { low = try await restingHeartRate() }
-        let highest = heart.compactMap { $0?.maximumQuantity()?.doubleValue(for: Self.perMinute) }.max()
-        let rest = low ?? 60, top = max(maximum ?? highest ?? 190, rest + 20)
-        let loads = zip(workouts, heart).map { workout, heart in
-            (date: workout.startDate, load: TrainingLoad.trimp(minutes: workout.duration / 60, heartRate: heart?.averageQuantity()?.doubleValue(for: Self.perMinute), resting: rest, maximum: top))
+        let loads = workouts.map { workout in
+            let heart = workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: Self.perMinute)
+            return (date: workout.startDate, load: TrainingLoad.trimp(minutes: workout.duration / 60, heartRate: heart, resting: settings.resting,
+                                                                      maximum: settings.maximum, isFemale: settings.isFemale))
         }
         guard loads.contains(where: { $0.load > 0 }), let day = TrainingLoad.days(loads, through: .now, calendar: calendar).last else { return nil }
         return FormSnapshot(date: day.date, fitness: day.fitness, fatigue: day.fatigue, form: day.form)
-    }
-
-    private func restingHeartRate() async throws -> Double? {
-        let days = try await measure(.restingHeartRate)?.days.map(\.value) ?? []
-        return days.isEmpty ? nil : days.reduce(0, +) / Double(days.count)
     }
 }

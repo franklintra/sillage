@@ -11,6 +11,7 @@ final class DashboardModel {
     struct Key: Equatable {
         var range: DashboardRange
         var lastRun: Date?
+        /// What the person chose for the heart rate, 0 for nothing.
         var maximum: Double
         var resting: Double
         var day = Calendar.current.startOfDay(for: .now)
@@ -30,7 +31,7 @@ final class DashboardModel {
         let reader = HealthReader(store: store)
         do {
             async let cards = Self.read(reader, key.range)
-            async let training = TrainingData.read(reader, maximum: key.maximum, resting: key.resting)
+            async let training = TrainingData.read(reader, heart: HeartSettings.current(store))
             let (new, sport) = try await (cards, training)
             try Task.checkCancellation()
             (self.cards, self.training, shown, problem, loaded) = (new, sport, key.range, nil, key)

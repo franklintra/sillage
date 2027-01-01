@@ -7,5 +7,6 @@ DerivedData/
 Config/Local.xcconfig
 *.mobileprovision
 App/Info.plist
+Widgets/Info.plist
 UITests/Info.plist
 .claude/worktrees/

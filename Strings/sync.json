@@ -8,7 +8,7 @@
   "Write everything again": "Tout réécrire",
   "Write every file again?": "Réécrire tous les fichiers ?",
   "The files that did not change stay as they are.": "Les fichiers qui n’ont pas changé restent tels quels.",
-  "Sillage has no server and makes no network call. iOS keeps Apple Health closed while the iPhone is locked, so the files follow when you unlock it.": "Sillage n’a pas de serveur et ne se connecte jamais au réseau. iOS ferme Apple Santé quand l’iPhone est verrouillé, donc les fichiers suivent au déverrouillage.",
+  "Sillage has no server. Only the maps of your routes load from the network, from Apple. iOS keeps Apple Health closed while the iPhone is locked, so the files follow when you unlock it.": "Sillage n’a pas de serveur. Seules les cartes de tes parcours viennent du réseau, de chez Apple. iOS ferme Apple Santé quand l’iPhone est verrouillé, donc les fichiers suivent au déverrouillage.",
   "Your health data, as files you own": "Tes données de santé, dans tes propres fichiers",
   "Sillage reads Apple Health and writes each workout and each day in a folder of your choice. New data follows on its own.": "Sillage lit Apple Santé et écrit chaque séance et chaque jour dans le dossier de ton choix. Les nouvelles données suivent toutes seules.",
   "Allow Apple Health": "Autoriser Apple Santé",

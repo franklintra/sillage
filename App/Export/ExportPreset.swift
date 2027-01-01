@@ -57,7 +57,7 @@ extension ExportFormat {
         switch self {
         case .pdf: "A report with charts, to read, print or give to a doctor"
         case .xlsx: "A workbook with one sheet for each subject, to sort and calculate"
-        case .csv: "Plain tables that every spreadsheet and program opens"
+        case .csv: "Plain tables with commas, for programs. For a spreadsheet, choose Excel."
         case .json: "Every detail, for programs"
         case .markdown: "Short tables in plain text, for notes or an AI assistant"
         case .gpx: "The route of each workout, for maps"

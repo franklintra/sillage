@@ -1,5 +1,4 @@
 import Foundation
-import HealthKit
 import SillageKit
 
 /// One run of `ExportService`, with its choices settled. It holds one part of the period in memory at a time.
@@ -78,12 +77,12 @@ final class ExportJob {
         total = Double(measures.count + detailed.count + 1)
         let series = try await series(request.from, request.to)
         guard !series.isEmpty || !summaries.isEmpty else { return }
-        let zones = detailed.isEmpty ? nil : HeartLimits.current(reader.store)
+        let heart = detailed.isEmpty ? nil : await HeartSettings.current(reader.store)
         var pages: [WorkoutPage] = []
         for summary in detailed {
             try Task.checkCancellation()
             // Only what the page shows stays in memory.
-            if let workout = try await reader.workout(id: summary.id) { pages.append(WorkoutPage(workout, summary, zones)) }
+            if let workout = try await reader.workout(id: summary.id) { pages.append(WorkoutPage(workout, summary, heart)) }
             advance()
         }
         let single = request.workouts?.count == 1 && series.isEmpty ? pages.first : nil
@@ -164,20 +163,5 @@ final class ExportJob {
             try file.data.write(to: url)
             files.append(url)
         }
-    }
-}
-
-/// The zones of the workout screens: what the person set there, else the age, else 190 and 60.
-enum HeartLimits {
-    static func current(_ store: HKHealthStore) -> (zones: HeartZones, maximum: Double, resting: Double) {
-        var maximum = 190.0
-        // It throws without the permission.
-        if let birth = try? store.dateOfBirthComponents(), let date = Calendar(identifier: .gregorian).date(from: birth),
-           let age = Calendar(identifier: .gregorian).dateComponents([.year], from: date, to: .now).year, (5...110).contains(age) {
-            maximum = (208 - 0.7 * Double(age)).rounded()
-        }
-        maximum = UserDefaults.standard.object(forKey: "heart.maximum") as? Double ?? maximum
-        let resting = UserDefaults.standard.object(forKey: "heart.resting") as? Double ?? 60
-        return (HeartZones(maximum: maximum, resting: resting), maximum, resting)
     }
 }

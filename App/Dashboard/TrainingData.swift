@@ -42,10 +42,12 @@ struct TrainingData: Sendable {
     var years: [Year]
     var hasHeartRate: Bool
 
-    static func read(_ reader: HealthReader, maximum: Double, resting: Double, now: Date = .now, calendar: Calendar = .current) async throws -> TrainingData? {
+    static func read(_ reader: HealthReader, heart: HeartSettings, now: Date = .now, calendar: Calendar = .current) async throws -> TrainingData? {
         let workouts = try await reader.summaries()
         guard !workouts.isEmpty else { return nil }
-        let loads = workouts.map { (date: $0.start, load: TrainingLoad.trimp(minutes: $0.duration / 60, heartRate: $0.heartRate, resting: resting, maximum: maximum)) }
+        let loads = workouts.map {
+            (date: $0.start, load: TrainingLoad.trimp(minutes: $0.duration / 60, heartRate: $0.heartRate, resting: heart.resting, maximum: heart.maximum, isFemale: heart.isFemale))
+        }
         let sessions = workouts.map { Session(start: $0.start, sport: $0.sport, hours: $0.duration / 3600) }
         let ranked = totals(sessions).map(\.sport).filter { $0 != other }
         let sports = Array(ranked.prefix(4))

@@ -50,7 +50,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSHealthShareUsageDescription: Sillage reads your workouts and measures to write them as files in the folder you choose. It sends nothing anywhere.
+        NSHealthShareUsageDescription: Sillage reads your workouts and measures to show them and to write them as files in the folder you choose. It has no server.
         NSHealthUpdateUsageDescription: Only the test version writes made-up data, to check the export.
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [$(APP_BUNDLE_ID).refresh, $(APP_BUNDLE_ID).history]
@@ -77,7 +77,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, fr]
-        NSHealthShareUsageDescription: The widgets of Sillage read your measures and workouts to show them. They send nothing anywhere.
+        NSHealthShareUsageDescription: The widgets of Sillage read your measures and workouts to show them. Sillage has no server.
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   SillageUITests:

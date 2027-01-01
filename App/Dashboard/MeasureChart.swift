@@ -14,10 +14,9 @@ struct MeasureLook {
         if name == CardOrder.training {
             (title, symbol, color) = (String(localized: "Training"), "figure.run", .accentColor)
         } else if let known = KeyMeasure(rawValue: name) {
-            (title, symbol, color) = (String(localized: known.title), known.symbol, known.color)
+            (title, symbol, color) = (MeasureNames.title(name), known.symbol, known.color)
         } else {
-            let words = name.replacingOccurrences(of: "_", with: " ")
-            (title, symbol, color) = (words.prefix(1).uppercased() + words.dropFirst(), "chart.xyaxis.line", .accentColor)
+            (title, symbol, color) = (MeasureNames.title(name), "chart.xyaxis.line", .accentColor)
         }
     }
 }

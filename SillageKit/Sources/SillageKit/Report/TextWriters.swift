@@ -156,8 +156,8 @@ enum JSONWriter {
             json.raw("\",\"qty\":")
             json.number(point.value)
             json.raw(",\"source\":")
-            write(measure.isEvent ? "" : point.text ?? "", &json)
-            if measure.isEvent, let value = point.text {
+            write(point.source ?? "", &json)
+            if let value = point.text {
                 json.raw(",\"value\":")
                 write(value, &json)
             }

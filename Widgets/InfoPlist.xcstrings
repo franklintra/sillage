@@ -6,7 +6,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les widgets de Sillage lisent tes mesures et tes séances pour les afficher. Rien n’est envoyé ailleurs."
+            "value": "Les widgets de Sillage lisent tes mesures et tes séances pour les afficher. Sillage n’a pas de serveur."
           }
         }
       }

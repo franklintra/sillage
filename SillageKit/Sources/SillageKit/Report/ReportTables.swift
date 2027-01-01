@@ -32,6 +32,9 @@ struct Measure {
     var isSplit: Bool
     var points: [MetricPoint]
 
+    /// What sets the lines of a measure apart.
+    func kind(_ point: MetricPoint) -> String? { isEvent ? point.text : point.source }
+
     var header: String { unit.isEmpty ? title : "\(title) (\(unit))" }
 }
 
@@ -61,12 +64,12 @@ struct ReportTables {
         var points = series.points.filter { $0.value.isFinite }
         guard !points.isEmpty else { return nil }
         func precedes(_ a: MetricPoint, _ b: MetricPoint) -> Bool {
-            (a.start, a.end, a.text ?? "", a.value) < (b.start, b.end, b.text ?? "", b.value)
+            (a.start, a.end, a.text ?? "", a.source ?? "", a.value) < (b.start, b.end, b.text ?? "", b.source ?? "", b.value)
         }
         if zip(points, points.dropFirst()).contains(where: { precedes($1, $0) }) { points.sort(by: precedes) }
         let key = "measure.\(series.name)", title = translate(key)
         let isEvent = eventNames.contains(series.name)
-        let hasDevices = grain == .raw && points.contains { $0.text != points[0].text }
+        let hasDevices = grain == .raw && points.contains { $0.source != points[0].source }
         return Measure(name: series.name, title: title == key ? series.name.replacingOccurrences(of: "_", with: " ") : title,
                        unit: unit(series.unit), isSum: series.isSum, isEvent: isEvent, isSplit: series.isSum && (isEvent || hasDevices), points: points)
     }
@@ -88,8 +91,11 @@ struct ReportTables {
 
     private func label(_ text: String, of measure: Measure) -> String {
         guard measure.isEvent else { return text }
-        let stage = measure.name == EventKind.sleep.name ? Self.stages[text] : nil
-        return stage.map(translate) ?? text.replacingOccurrences(of: "_", with: " ")
+        if measure.name == EventKind.sleep.name, let stage = Self.stages[text] { return translate(stage) }
+        return text.components(separatedBy: ", ").map { word in
+            let key = "event.\(word)", found = translate(key)
+            return found == key ? word.replacingOccurrences(of: "_", with: " ") : found
+        }.joined(separator: ", ")
     }
 
     private func title(_ measure: Measure, _ text: String?) -> String {
@@ -102,11 +108,12 @@ struct ReportTables {
     private func totals(_ points: some Sequence<MetricPoint>, of measure: Measure) -> [(text: String?, all: Statistics, range: Statistics)] {
         var found: [String?: (all: Statistics, range: Statistics)] = [:]
         for point in points {
-            var entry = found.removeValue(forKey: measure.isSplit ? point.text : nil) ?? (Statistics(), Statistics())
+            let kind = measure.isSplit ? measure.kind(point) : nil
+            var entry = found.removeValue(forKey: kind) ?? (Statistics(), Statistics())
             entry.all.add(point.value)
             entry.range.add(point.low ?? point.value)
             entry.range.add(point.high ?? point.value)
-            found[measure.isSplit ? point.text : nil] = entry
+            found[kind] = entry
         }
         return found.sorted { ($0.key ?? "") < ($1.key ?? "") }.map { ($0.key, $0.value.all, $0.value.range) }
     }
@@ -155,12 +162,13 @@ struct ReportTables {
     func table(of measure: Measure) -> Table {
         let points = measure.points, clock = self.clock, isWide = self.isWide
         let hasEnd = report.grain == .raw && points.contains { $0.end > $0.start }
-        let hasRange = Self.hasRange(points), hasText = points.contains { $0.text != nil }
+        let hasRange = Self.hasRange(points), hasText = points.contains { $0.text != nil }, hasSource = points.contains { $0.source != nil }
         var headers = [translate(hasEnd ? "Start time" : "Date")]
         if hasEnd { headers.append(translate("End")) }
         headers.append(measure.header)
         if hasRange { headers += [translate("Lowest"), translate("Highest")] }
-        if hasText { headers.append(translate(measure.isEvent ? "Type" : "Source")) }
+        if hasText { headers.append(translate("Type")) }
+        if hasSource { headers.append(translate("Source")) }
         let texts = Dictionary(uniqueKeysWithValues: Set(points.compactMap(\.text)).map { ($0, label($0, of: measure)) })
         return Table(name: measure.title, headers: headers, count: points.count) { index in
             let point = points[index], start = clock.seconds(point.start)
@@ -169,6 +177,7 @@ struct ReportTables {
             cells.append(.number(point.value))
             if hasRange { cells += [Self.number(point.low), Self.number(point.high)] }
             if hasText { cells.append(point.text.map { .text(texts[$0] ?? $0) } ?? .empty) }
+            if hasSource { cells.append(point.source.map(Cell.text) ?? .empty) }
             return cells
         }
     }
@@ -183,9 +192,9 @@ struct ReportTables {
         var headers = [translate("Date")]
         var columns: [[Line: Double]] = []
         for measure in measures {
-            let kinds = measure.isSplit ? Set(measure.points.map(\.text)).sorted { ($0 ?? "") < ($1 ?? "") } : [nil]
+            let kinds = measure.isSplit ? Set(measure.points.map(measure.kind)).sorted { ($0 ?? "") < ($1 ?? "") } : [nil]
             for kind in kinds {
-                let points = measure.isSplit ? measure.points.filter { $0.text == kind } : measure.points
+                let points = measure.isSplit ? measure.points.filter { measure.kind($0) == kind } : measure.points
                 var values: [Line: Double] = [:], lows = values, highs = values
                 for point in points {
                     // Two values on the same day get two lines: nothing is dropped.

@@ -1,4 +1,4 @@
 {
-  "NSHealthShareUsageDescription": "Sillage lit tes séances et tes mesures pour les écrire dans le dossier que tu choisis. Rien n’est envoyé ailleurs.",
+  "NSHealthShareUsageDescription": "Sillage lit tes séances et tes mesures pour les afficher et les écrire dans le dossier que tu choisis. L’app n’a pas de serveur.",
   "NSHealthUpdateUsageDescription": "Seule la version de test écrit des données inventées, pour vérifier l’export."
 }

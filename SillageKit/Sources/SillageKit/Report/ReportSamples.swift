@@ -3,9 +3,9 @@ import Foundation
 public extension Samples {
     /// Made-up exports with round numbers, one for each way to lay out a table.
     static var reports: [Report] {
-        func point(_ seconds: Double, _ length: Double, _ value: Double, _ low: Double? = nil, _ high: Double? = nil, _ text: String? = nil) -> MetricPoint {
+        func point(_ seconds: Double, _ length: Double, _ value: Double, _ low: Double? = nil, _ high: Double? = nil, _ text: String? = nil, from source: String? = nil) -> MetricPoint {
             let start = midnight.addingTimeInterval(seconds)
-            return MetricPoint(start: start, end: start.addingTimeInterval(length), value: value, low: low, high: high, text: text)
+            return MetricPoint(start: start, end: start.addingTimeInterval(length), value: value, low: low, high: high, text: text, source: source)
         }
         let day = 86400.0, month = midnight.addingTimeInterval(30 * 86400), tomorrow = midnight.addingTimeInterval(86400)
         let days = Report(title: "Été & santé", from: midnight, to: month, timeZone: zone, grain: .day, series: [
@@ -22,9 +22,10 @@ public extension Samples {
         ])
         let raw = Report(title: "Raw", from: midnight, to: tomorrow, timeZone: zone, grain: .raw, series: [
             MetricSeries(name: "step_count", unit: "count", isSum: true, points: [
-                point(28800, 600, 800, nil, nil, "iPhone"), point(28800, 600, 1000, nil, nil, "Apple\u{A0}Watch"), point(30000, 60, 200, nil, nil, "Apple\u{A0}Watch"),
+                point(28800, 600, 800, from: "iPhone"), point(28800, 600, 1000, from: "Apple\u{A0}Watch"), point(30000, 60, 200, from: "Apple\u{A0}Watch"),
             ]),
-            MetricSeries(name: "vo2_max", unit: "ml/(kg·min)", isSum: false, points: [point(28800, 0, 51.5, nil, nil, "=1+1 <&> \u{1}\"a\", _x0041_")]),
+            MetricSeries(name: "vo2_max", unit: "ml/(kg·min)", isSum: false, points: [point(28800, 0, 51.5, from: "=1+1 <&> \u{1}\"a\", _x0041_")]),
+            MetricSeries(name: "headache", unit: "h", isSum: true, points: [point(28800, 3600, 1, nil, nil, "mild", from: "iPhone")]),
         ])
         return [days, minutes, raw]
     }

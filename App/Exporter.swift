@@ -4,6 +4,7 @@ import HealthKit
 import Observation
 import SillageKit
 import UIKit
+import WidgetKit
 
 /// What was written already. Kept in the app, never in the chosen folder.
 struct Ledger: Codable {
@@ -90,7 +91,7 @@ final class Exporter {
             try await store.requestAuthorization(toShare: Self.shareTypes, read: HealthReader.readTypes)
             asked = true
             UserDefaults.standard.set(true, forKey: "asked")
-            UserDefaults.standard.set(HealthReader.names, forKey: "askedFor")
+            UserDefaults.standard.set(HealthReader.asked, forKey: "askedFor")
             observe()
             await sync()
         } catch { problem = .other(error.localizedDescription) }
@@ -106,10 +107,11 @@ final class Exporter {
     /// Asks once for the measures that were never asked for, after an update of iOS or of the app. Some, like
     /// the blood pressure, can stay without an answer: asking at every launch would bring the sheet back each time.
     func askForNew() async {
-        let names = HealthReader.names, known = Set(UserDefaults.standard.stringArray(forKey: "askedFor") ?? [])
-        guard asked, !Set(names).isSubset(of: known) else { return }
-        UserDefaults.standard.set(names, forKey: "askedFor")
+        let all = HealthReader.asked, known = Set(UserDefaults.standard.stringArray(forKey: "askedFor") ?? [])
+        guard asked, !known.isSuperset(of: all) else { return }
+        UserDefaults.standard.set(all, forKey: "askedFor")
         try? await store.requestAuthorization(toShare: Self.shareTypes, read: HealthReader.readTypes)
+        guard !known.isSuperset(of: HealthReader.names) else { return }
         // The past days were written without them.
         current?.cancel()
         await current?.value
@@ -175,6 +177,7 @@ final class Exporter {
             // Here and not after the wait: whoever waits for the end can start a new run at once.
             current = nil
             phase = .idle
+            WidgetCenter.shared.reloadAllTimelines()
         }
         current = task
         await task.value

@@ -50,7 +50,8 @@ for area, texts in files.items():
             sys.exit(f"{area}.json: two French texts for {key!r}")
         french[key] = value
 folders = [f for f in ("App", "Widgets") if (ROOT / f).is_dir()]
-missing = sorted(f"{name}: {text}" for f in folders for text, name in used(f).items() if text != "Sillage" and not matches(text, french))
+# Shared holds no catalog: its texts come from that of the app or of the widgets.
+missing = sorted(f"{name}: {text}" for f in folders + ["Shared"] for text, name in used(f).items() if text != "Sillage" and not matches(text, french))
 if missing:
     sys.exit("no French in Strings/*.json for:\n  " + "\n  ".join(missing))
 if "--check" not in sys.argv:
