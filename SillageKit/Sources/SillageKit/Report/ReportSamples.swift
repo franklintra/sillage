@@ -12,7 +12,7 @@ public extension Samples {
             MetricSeries(name: "step_count", unit: "count", isSum: true, points: (0..<30).map { point(Double($0) * day, day, 8000 + 100 * Double($0)) }),
             MetricSeries(name: "heart_rate", unit: "count/min", isSum: false, points: (0..<30).map { point(Double($0) * day, day, 60.5, 45, 150 + Double($0)) }),
             MetricSeries(name: "weight_body_mass", unit: "kg", isSum: false, points: [0, 7, 14].map { point($0 * day, day, 72 - $0 / 7) }),
-            MetricSeries(name: "sleep_analysis", unit: "h", isSum: false, points: (0..<30).flatMap { index in
+            MetricSeries(name: "sleep_analysis", unit: "h", isSum: true, points: (0..<30).flatMap { index in
                 [("core", 4), ("deep", 1.5), ("rem", 1.75)].map { point(Double(index) * day, day, $1, nil, nil, $0) }
             }),
         ], workouts: all)

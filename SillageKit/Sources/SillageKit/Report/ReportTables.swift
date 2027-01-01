@@ -66,15 +66,15 @@ struct ReportTables {
         if zip(points, points.dropFirst()).contains(where: { precedes($1, $0) }) { points.sort(by: precedes) }
         let key = "measure.\(series.name)", title = translate(key)
         let isEvent = eventNames.contains(series.name)
-        let hasDevices = grain == .raw && series.isSum && points.contains { $0.text != points[0].text }
+        let hasDevices = grain == .raw && points.contains { $0.text != points[0].text }
         return Measure(name: series.name, title: title == key ? series.name.replacingOccurrences(of: "_", with: " ") : title,
-                       unit: unit(series.unit), isSum: series.isSum || isEvent, isEvent: isEvent, isSplit: isEvent || hasDevices, points: points)
+                       unit: unit(series.unit), isSum: series.isSum, isEvent: isEvent, isSplit: series.isSum && (isEvent || hasDevices), points: points)
     }
 
-    /// The unit as people write it. An event is measured in hours.
+    /// The unit as people write it. The daily files call the hours of an event "stage" or "event".
     private static func unit(_ unit: String) -> String {
         switch unit {
-        case "count", "appleEffortScore": ""
+        case "count", "appleEffortScore", "valence": ""
         case "stage", "event": "h"
         case "count/min": "/min"
         case "km/hr": "km/h"
@@ -87,7 +87,9 @@ struct ReportTables {
     private static let stages = ["in_bed": "In bed", "asleep": "Asleep", "awake": "Awake", "core": "Core sleep", "deep": "Deep sleep", "rem": "REM sleep"]
 
     private func label(_ text: String, of measure: Measure) -> String {
-        measure.name == EventKind.sleep.name ? Self.stages[text].map(translate) ?? text : text
+        guard measure.isEvent else { return text }
+        let stage = measure.name == EventKind.sleep.name ? Self.stages[text] : nil
+        return stage.map(translate) ?? text.replacingOccurrences(of: "_", with: " ")
     }
 
     private func title(_ measure: Measure, _ text: String?) -> String {

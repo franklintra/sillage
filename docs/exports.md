@@ -19,7 +19,7 @@ CSV, GPX, TCX and FIT write no file when there is nothing to put in it.
 - Texts are in the language of the app. Names of CSV files stay in English.
 - Times are local: the time zone of the export for a measure, that of the workout for a workout. Only the JSON has the offset.
 - A week, a month or a year has the date of its first day.
-- **Days or longer steps**: one table, with a line per step and a column per measure. A reading with extremes has three columns (average, lowest, highest). An event has one column for each of its kinds, in hours.
+- **Days or longer steps**: one table, with a line per step and a column per measure. A reading with extremes has three columns (average, lowest, highest). An event is in hours, with a column for each of its kinds when the steps have kinds.
 - **Shorter steps**: one table per measure. A raw reading also has its end and its source.
 - **Summary** (Excel and Markdown): `Count` is the number of values. An amount has a total, a reading has the average of its values. The kinds of an event have a line each, because they overlap ("in bed" and "deep").
 - Raw amounts of two devices also have a line each: an iPhone and a Watch count the same steps.

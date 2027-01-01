@@ -124,7 +124,7 @@ private func text(_ files: [ExportFile], _ name: String) throws -> String {
 
 @Test func oneLineADayForAllTheMeasures() throws {
     let steps = series("step_count", [point(86400, 5), point(0, 3)], isSum: true)
-    let pain = series("headache", [point(0, 1, "2"), point(0, 2, "3"), point(0, 4, "3")])
+    let pain = series("headache", [point(0, 1, "2"), point(0, 2, "3"), point(0, 4, "3")], isSum: true)
     let files = try ReportWriter.files(report(.day, [steps, pain]), format: .csv) { $0 == "measure.step_count" ? "Pas" : $0 }
     // Two values of one kind on one day: a second line, and no value is lost.
     #expect(try text(files, "measures.csv") == "\u{FEFF}Date,Pas (/min),headache: 2 (/min),headache: 3 (/min)\r\n2026-06-01,3,1,2\r\n2026-06-01,,,4\r\n2026-06-02,5,,\r\n")
@@ -138,6 +138,15 @@ private func text(_ files: [ExportFile], _ name: String) throws -> String {
         return "\(name) \(total)"
     }
     #expect(totals == ["step count: Watch 120.0", "step count: iPhone 100.0"])
+}
+
+@Test func anElectrocardiogramIsNotAddedUp() {
+    // An event, but a reading: two heart rates have an average and no total.
+    let hearts = series("headache", [point(0, 60, "sinus_rhythm"), point(60, 70, "not_set")])
+    let tables = ReportTables(report(.raw, [hearts]), { $0 }), summary = tables.summary()
+    #expect(summary.count == 1)
+    guard case .empty = summary.row(0)[3], case .number(65) = summary.row(0)[4] else { Issue.record("total or average"); return }
+    guard case .text("sinus rhythm") = tables.table(of: tables.measures[0]).row(0)[2] else { Issue.record("kind"); return }
 }
 
 @Test func theJSONReadsAsADailyFile() throws {
@@ -183,7 +192,7 @@ private final class Words: @unchecked Sendable {
         french.formUnion(try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file)).keys)
     }
     let words = Words()
-    let sleep = series("sleep_analysis", ["in_bed", "asleep", "awake", "core", "deep", "rem"].map { point(0, 1, $0) })
+    let sleep = series("sleep_analysis", ["in_bed", "asleep", "awake", "core", "deep", "rem"].map { point(0, 1, $0) }, isSum: true)
     for var report in Samples.reports + [report(.raw, [sleep])] {
         report.title = "Summary"
         for format in ExportFormat.allCases { _ = try ReportWriter.files(report, format: format) { words.see($0) } }
