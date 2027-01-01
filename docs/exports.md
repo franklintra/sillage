@@ -59,3 +59,7 @@ The layout of the daily files (`format.md`), with names and units in English, an
 - The trend compares the second half of the period with the first.
 - A list of the workouts follows, with the local time of each workout. With 20 workouts or fewer, each one also has a page with its charts, zones, splits and the line of its route, without a map.
 - Unlike the other formats, two PDFs of the same data can differ in a few bytes, because iOS can write the time in them.
+
+## The same effort in two apps
+
+A Watch and a strap can both write a workout for one effort. Lists and tables show every recording. The totals of a month, the training load, the Form widget and the PDF count it once: two recordings are one effort when they share more than half of the shorter one. The one with a distance stays, and it takes the heart rate of the other when it has none.

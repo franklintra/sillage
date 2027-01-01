@@ -99,8 +99,11 @@ final class WorkoutList {
             if known == nil { months.append(WorkoutMonth(id: month, title: title, workouts: [], duration: 0, distance: 0)) }
             let index = known ?? months.count - 1
             months[index].workouts.append(workout)
-            months[index].duration += workout.duration
-            months[index].distance += workout.distance ?? 0
+        }
+        for index in months.indices {
+            let once = months[index].workouts.once
+            months[index].duration = once.reduce(0) { $0 + $1.duration }
+            months[index].distance = once.reduce(0) { $0 + ($1.distance ?? 0) }
         }
         return months
     }

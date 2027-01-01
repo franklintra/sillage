@@ -74,15 +74,19 @@ struct WidgetHealth: Sendable {
         return days.isEmpty ? nil : MeasureSnapshot(measure: measure, unit: metric.unit, isSum: isSum, days: days)
     }
 
+    /// A workout counts one distance, whatever its sport; walking during a ride is the smaller one.
+    private static func distance(_ workout: HKWorkout) -> Double? {
+        workout.allStatistics.values.filter { $0.quantityType.is(compatibleWith: .meter()) && $0.quantityType.aggregationStyle == .cumulative }
+            .compactMap { $0.sumQuantity()?.doubleValue(for: .meter()) }.filter { $0 > 0 }.max()
+    }
+
     func lastWorkout() async throws -> WorkoutSnapshot? {
         guard let workout = try await HKSampleQueryDescriptor(predicates: [.workout()], sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: 1)
             .result(for: store).first else { return nil }
         let metadata = workout.metadata ?? [:], water = metadata[HKMetadataKeySwimmingLocationType] as? Int
         let sport = Sport(activity: Int(workout.workoutActivityType.rawValue), indoor: metadata[HKMetadataKeyIndoorWorkout] as? Bool == true,
                           openWater: water == HKWorkoutSwimmingLocationType.openWater.rawValue, pool: water == HKWorkoutSwimmingLocationType.pool.rawValue)
-        // A workout counts one distance, whatever its sport; walking during a ride is the smaller one.
-        let distance = workout.allStatistics.values.filter { $0.quantityType.is(compatibleWith: .meter()) && $0.quantityType.aggregationStyle == .cumulative }
-            .compactMap { $0.sumQuantity()?.doubleValue(for: .meter()) }.max()
+        let distance = Self.distance(workout)
         return WorkoutSnapshot(activity: Int(workout.workoutActivityType.rawValue), sport: sport.label, start: workout.startDate, duration: workout.duration, distance: distance,
                                energy: workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()),
                                heartRate: try await WorkoutHeart.read([workout], store)[workout.uuid]?.average)
@@ -98,8 +102,14 @@ struct WidgetHealth: Sendable {
             predicates: [.workout(HKQuery.predicateForSamples(withStart: start, end: nil, options: .strictStartDate))], sortDescriptors: [SortDescriptor(\.startDate)]
         ).result(for: store)
         let hearts = try await WorkoutHeart.read(workouts, store)
-        let loads = workouts.map { workout in
-            (date: workout.startDate, load: TrainingLoad.trimp(minutes: workout.duration / 60, heartRate: hearts[workout.uuid]?.average, resting: settings.resting,
+        // As in the app: an effort that two apps recorded counts once.
+        let efforts = Twins.kept(workouts.map {
+            .init(start: $0.startDate, end: $0.endDate, hasDistance: Self.distance($0) != nil, hasHeartRate: hearts[$0.uuid]?.average != nil)
+        })
+        let loads = efforts.map { effort in
+            let workout = workouts[effort.index]
+            let heart = ([effort.index] + effort.twins).lazy.compactMap { hearts[workouts[$0].uuid]?.average }.first
+            return (date: workout.startDate, load: TrainingLoad.trimp(minutes: workout.duration / 60, heartRate: heart, resting: settings.resting,
                                                                maximum: settings.maximum, isFemale: settings.isFemale))
         }
         guard loads.contains(where: { $0.load > 0 }), let day = TrainingLoad.days(loads, through: .now, calendar: calendar).last else { return nil }

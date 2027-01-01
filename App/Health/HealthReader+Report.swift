@@ -20,6 +20,19 @@ struct WorkoutSummary: Identifiable, Sendable, Hashable {
     var isIndoor: Bool
 }
 
+extension [WorkoutSummary] {
+    /// Without the second recording of an effort that two apps recorded, for everything that adds workouts up.
+    var once: [WorkoutSummary] {
+        Twins.kept(map { .init(start: $0.start, end: $0.end, hasDistance: ($0.distance ?? 0) > 0, hasHeartRate: $0.heartRate != nil) }).map { kept in
+            var workout = self[kept.index]
+            if workout.heartRate == nil, let twin = kept.twins.first(where: { self[$0].heartRate != nil }) {
+                (workout.heartRate, workout.maximumHeartRate) = (self[twin].heartRate, self[twin].maximumHeartRate)
+            }
+            return workout
+        }
+    }
+}
+
 extension HealthReader {
     /// Newest first. `heartFrom`: for the workouts before it, a heart rate that takes a query of its own is left out.
     func summaries(from start: Date? = nil, to end: Date? = nil, heartFrom: Date = .distantPast) async throws -> [WorkoutSummary] {

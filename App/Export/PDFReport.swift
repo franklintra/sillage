@@ -86,7 +86,7 @@ struct PDFReport {
     private func tiles(_ canvas: PDFCanvas, _ blocks: [MeasureBlock]) {
         var tiles: [(title: String, value: String, note: String)] = []
         if !workouts.isEmpty {
-            let time = workouts.map(\.duration).reduce(0, +) / 3600
+            let workouts = workouts.once, time = workouts.map(\.duration).reduce(0, +) / 3600
             tiles.append((String(localized: "Workouts"), workouts.count.formatted(), String(localized: "\(PDFText.hours(time)) in total")))
         }
         let first = ["resting_heart_rate", "blood_pressure_systolic", "blood_pressure_diastolic", "sleep_analysis", "step_count", "weight_body_mass", "vo2_max",
@@ -121,6 +121,7 @@ struct PDFReport {
 
     private func list(_ canvas: PDFCanvas) {
         canvas.heading(String(localized: "Workouts"))
+        let workouts = workouts.once
         let sports = Dictionary(grouping: workouts, by: \.sport).sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }
         if sports.count > 1 {
             canvas.table([.init(title: String(localized: "Sport"), width: 3, align: .left), .init(title: String(localized: "Number"), width: 1),
