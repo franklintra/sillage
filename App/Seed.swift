@@ -5,16 +5,18 @@ import HealthKit
 import SillageKit
 
 /// Puts made-up data in Apple Health, to check the whole export in the simulator. Debug builds only,
-/// and only when the variable SILLAGE_SEED is set.
+/// and only when the variable SILLAGE_SEED is set. `history` adds two months for the screens; any other value
+/// gives only the day that Tools/check-simulator.py checks, because it counts every workout file.
 @MainActor
 enum Seed {
-    static let isOn = ProcessInfo.processInfo.environment["SILLAGE_SEED"] != nil
+    private static let mode = ProcessInfo.processInfo.environment["SILLAGE_SEED"]
+    static let isOn = mode != nil
     static let types: Set<HKSampleType> = [
         .workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.stepCount),
         HKQuantityType(.activeEnergyBurned), HKQuantityType(.runningPower), HKQuantityType(.runningSpeed), HKQuantityType(.runningStrideLength),
         HKQuantityType(.runningGroundContactTime), HKQuantityType(.runningVerticalOscillation), HKQuantityType(.swimmingStrokeCount),
         HKQuantityType(.distanceSwimming), HKQuantityType(.restingHeartRate), HKQuantityType(.vo2Max), HKQuantityType(.oxygenSaturation),
-        HKCategoryType(.sleepAnalysis),
+        HKCategoryType(.sleepAnalysis), HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.bodyMass), HKQuantityType(.distanceCycling),
     ]
 
     static func runIfAsked() async {
@@ -26,6 +28,7 @@ enum Seed {
         do {
             try await store.requestAuthorization(toShare: types, read: HealthReader.readTypes)
             try await write(store)
+            if mode == "history" { try await writeHistory(store) }
             await Exporter.shared.authorize()
             try Data(await HealthReader(store: store).undetermined().joined(separator: ", ").utf8).write(to: Folder.own.root.appending(path: "undetermined"))
             try Data("done".utf8).write(to: Folder.own.root.appending(path: "done"))
@@ -55,6 +58,61 @@ enum Seed {
         }
     }
 
+    /// 60 days before the checked day, and the two days since. Made from waves, so each run gives the same numbers.
+    private static func writeHistory(_ store: HKHealthStore) async throws {
+        let calendar = Calendar.current, perMinute = HKUnit.count().unitDivided(by: .minute())
+        let checked = calendar.startOfDay(for: .now.addingTimeInterval(-2 * 86400))
+        func wave(_ n: Int, _ salt: Double) -> Double { sin(Double(n) * 12.9898 + salt * 78.233) }
+        var samples: [HKSample] = []
+        for offset in -60...2 where offset != 0 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: checked) else { continue }
+            func at(_ hours: Double) -> Date { day.addingTimeInterval(hours * 3600) }
+            func add(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ value: Double, _ start: Date, _ end: Date? = nil) {
+                samples.append(HKQuantitySample(type: HKQuantityType(id), quantity: HKQuantity(unit: unit, doubleValue: value), start: start, end: end ?? start))
+            }
+            let progress = Double(offset + 60) / 62
+            for hour in 8..<21 { add(.stepCount, .count(), (620 + 380 * wave(offset * 24 + hour, 1)).rounded(), at(Double(hour)), at(Double(hour) + 0.5)) }
+            add(.restingHeartRate, perMinute, (55 - 5 * progress + 2 * wave(offset, 2)).rounded(), at(7))
+            add(.heartRateVariabilitySDNN, .secondUnit(with: .milli), (52 + 12 * progress + 9 * wave(offset, 3)).rounded(), at(4))
+            if offset.isMultiple(of: 3) { add(.bodyMass, .gramUnit(with: .kilo), ((74.5 - 1.5 * progress + 0.3 * wave(offset, 4)) * 10).rounded() / 10, at(7.5)) }
+            if offset.isMultiple(of: 7) { add(.vo2Max, HKUnit(from: "ml/kg*min"), ((47 + 3 * progress + 0.4 * wave(offset, 5)) * 10).rounded() / 10, at(19)) }
+            // The night before. Those next to the checked day start after midnight, to add nothing to that day.
+            var time = offset == 1 ? 0.25 : -0.75 + 0.5 * wave(offset, 6)
+            for cycle in 0..<5 {
+                let stages: [(HKCategoryValueSleepAnalysis, Double)] = [
+                    (.asleepCore, 0.75 + 0.15 * wave(offset * 5 + cycle, 7)), (.asleepDeep, max(0.1, 0.5 - 0.12 * Double(cycle))),
+                    (.asleepREM, 0.15 + 0.08 * Double(cycle)), (.awake, 0.05),
+                ]
+                for (stage, hours) in stages {
+                    samples.append(HKCategorySample(type: HKCategoryType(.sleepAnalysis), value: stage.rawValue, start: at(time), end: at(time + hours)))
+                    time += hours
+                }
+            }
+        }
+        try await store.save(samples.filter { $0.endDate < .now })
+
+        // Two workouts a week: runs that grow longer, rides, and strength training.
+        for index in 0..<12 {
+            guard let day = calendar.date(byAdding: .day, value: -42 + index * 7 / 2, to: checked) else { continue }
+            let activity: HKWorkoutActivityType = index % 6 == 2 ? .cycling : index % 6 == 5 ? .traditionalStrengthTraining : .running
+            let minutes = activity == .cycling ? 75.0 : activity == .running ? Double(30 + 3 * index) : 45, start = day.addingTimeInterval(17.5 * 3600)
+            var w = Workout(id: UUID(), activity: Int(activity.rawValue), start: start, end: start.addingTimeInterval(minutes * 60),
+                            duration: minutes * 60, timeZone: calendar.timeZone, sourceName: "")
+            (w.isIndoor, w.activeEnergy) = (activity == .traditionalStrengthTraining, minutes * (activity == .traditionalStrengthTraining ? 6 : 11))
+            let effort = activity == .running ? 152.0 : activity == .cycling ? 138 : 112
+            for second in stride(from: 0.0, to: minutes * 60, by: 10) {
+                let from = start.addingTimeInterval(second), n = Int(second / 10)
+                let warm = 1 - exp(-second / 240), hills = sin(second / 300)
+                w.heartRate.append(Reading(from, from, (85 + (effort - 85) * warm + 6 * hills + 2 * wave(n, 8)).rounded()))
+                if activity == .traditionalStrengthTraining { continue }
+                let speed = (activity == .cycling ? 7.8 : 2.9 + 0.02 * Double(index)) * (1 - 0.06 * hills)
+                w.distances.append(Reading(from, from.addingTimeInterval(10), speed * 10))
+                if activity == .running { w.steps.append(Reading(from, from.addingTimeInterval(10), 28)) }
+            }
+            try await save(w, moved: 0, store)
+        }
+    }
+
     private static func save(_ w: Workout, moved: TimeInterval, _ store: HKHealthStore) async throws {
         let setup = HKWorkoutConfiguration()
         setup.activityType = HKWorkoutActivityType(rawValue: UInt(w.activity)) ?? .other
@@ -67,7 +125,7 @@ enum Seed {
         }
         let swims = w.activity == 46
         var all = samples(.heartRate, HKUnit.count().unitDivided(by: .minute()), w.heartRate)
-            + samples(swims ? .distanceSwimming : .distanceWalkingRunning, .meter(), w.distances)
+            + samples(swims ? .distanceSwimming : w.activity == 13 ? .distanceCycling : .distanceWalkingRunning, .meter(), w.distances)
             + samples(.stepCount, .count(), w.steps) + samples(.swimmingStrokeCount, .count(), w.strokes)
             + samples(.runningPower, .watt(), w.power) + samples(.runningSpeed, HKUnit.meter().unitDivided(by: .second()), w.speed)
             + samples(.runningStrideLength, .meter(), w.strideLength) + samples(.runningGroundContactTime, .secondUnit(with: .milli), w.contactTime)
