@@ -691,6 +691,16 @@
         }
       }
     },
+    "Climb (m)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D+ (m)"
+          }
+        }
+      }
+    },
     "Climbing": {
       "localizations": {
         "fr": {

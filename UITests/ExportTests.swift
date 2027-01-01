@@ -162,8 +162,11 @@ final class ExportTests: XCTestCase {
 
     private func isSharing() -> Bool {
         app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Copy', 'AirDrop', 'Reminders'} OR identifier == 'ActivityListView'"))
-            .firstMatch.waitForExistence(timeout: 30)
+            .firstMatch.waitForExistence(timeout: 30) && settled()
     }
+
+    /// The sheet is in the tree before it is on the screen.
+    private func settled() -> Bool { wait(4); return true }
 
     private func tap(_ element: XCUIElement) -> Bool {
         guard element.waitForExistence(timeout: 8), element.isHittable else {

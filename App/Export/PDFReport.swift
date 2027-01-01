@@ -394,7 +394,7 @@ extension WorkoutPage {
         let columns: [PDFCanvas.Column] = [
             .init(title: inMetres ? "m" : "km", width: 1), .init(title: String(localized: "Duration"), width: 1.4), .init(title: pace.title, width: 1.9),
             .init(title: String(localized: "bpm"), width: 1),
-        ] + (hasClimb ? [.init(title: String(localized: "Climb") + " (m)", width: 1.5)] : [])
+        ] + (hasClimb ? [.init(title: String(localized: "Climb (m)"), width: 1.5)] : [])
         // Two columns side by side, so that a long run stays on its page.
         let half = rows.count > 8 ? (rows.count + 1) / 2 : rows.count, height = 16 + CGFloat(half + 1) * 13
         canvas.need(height)
