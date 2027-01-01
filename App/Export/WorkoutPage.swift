@@ -80,7 +80,7 @@ struct WorkoutPage: Sendable {
         add(String(localized: "Average bpm"), averageHeartRate.map(PDFText.whole))
         add(String(localized: "Highest bpm"), (summary.maximumHeartRate ?? w.heartRate.map(\.value).max()).map(PDFText.whole))
         add(String(localized: "Active energy"), (w.activeEnergy ?? summary.energy).map { PDFText.whole($0) + " kcal" })
-        add(String(localized: "Climb"), w.elevationAscended.map { PDFText.whole($0) + " m" })
+        add(String(localized: "Climb"), w.climb.flatMap { $0 >= 1 ? $0 : nil }.map { PDFText.whole($0) + " m" })
         add(String(localized: "Average power"), average(trace.compactMap(\.power)).map { PDFText.whole($0) + " W" })
         add(String(localized: "Temperature"), w.temperature.map { PDFText.whole($0) + " °C" })
         add(String(localized: "Humidity"), w.humidity.map { PDFText.whole($0) + " %" })

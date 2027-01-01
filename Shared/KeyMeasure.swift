@@ -57,7 +57,7 @@ enum MeasureText {
         if name == KeyMeasure.sleep.rawValue { return time(hours: value) }
         // The digits that the sensors give: a resting heart rate of 48.3 says no more than 48.
         let whole = ["heart_rate", "resting_heart_rate", "walking_heart_rate_average", "heart_rate_variability", "blood_oxygen_saturation"].contains(name)
-        let digits = whole || abs(value) >= 1000 ? 0 : (abs(value) < 1 ? 2 : 1)
+        let digits = whole || abs(value) >= 100 ? 0 : (abs(value) < 1 ? 2 : 1)
         return value.formatted(.number.precision(.fractionLength(0...digits)))
     }
 

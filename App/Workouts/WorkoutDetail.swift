@@ -33,7 +33,9 @@ struct WorkoutDetail: Sendable {
     static func load(_ id: UUID, _ reader: HealthReader) async throws -> WorkoutDetail? {
         guard let workout = try await reader.workout(id: id) else { return nil }
         try Task.checkCancellation()
-        var detail = WorkoutDetail(workout)
+        // The average of the list and of the training load, so that one workout never shows two.
+        let summary = try await reader.summaries(from: workout.start, to: workout.end.addingTimeInterval(1)).first { $0.id == id }
+        var detail = WorkoutDetail(workout, heartRate: summary?.heartRate)
         detail.heart = await detail.heart(HeartSettings.current(reader.store))
         return detail
     }
@@ -46,7 +48,7 @@ struct WorkoutDetail: Sendable {
                                               maximum: settings.maximum, isFemale: settings.isFemale))
     }
 
-    private init(_ w: Workout) {
+    private init(_ w: Workout, heartRate: Double?) {
         let kind = SportStyle.activity(w.activity), swims = kind == .swimming
         let onFoot = [.running, .walking, .hiking].contains(kind)
         let rate = WorkoutFormat.Rate(activity: w.activity)
@@ -55,7 +57,7 @@ struct WorkoutDetail: Sendable {
         // A chart is some 350 points wide on an iPhone: more would only cost time.
         let step = max(1, (length / 400).rounded(.up))
         let trace = w.trace(step: step)
-        averageHeartRate = Self.average(trace.compactMap(\.heartRate)) ?? Self.average(w.heartRate.map(\.value))
+        averageHeartRate = heartRate ?? Self.average(trace.compactMap(\.heartRate)) ?? Self.average(w.heartRate.map(\.value))
         splitLength = swims ? 100 : ([.cycling, .handCycling].contains(kind) ? 5000 : 1000)
         let all = w.splits(every: splitLength)
         splits = all.count > 1 ? all : []
@@ -64,6 +66,7 @@ struct WorkoutDetail: Sendable {
         lines = WorkoutLine.Kind.allCases.compactMap {
             WorkoutLine($0, trace, step: step, rate: rate, onFoot: onFoot, average: w.distance.map { $0 / max(1, w.duration) })
         }
+        if let averageHeartRate, let index = lines.firstIndex(where: { $0.kind == .heartRate }) { lines[index].average = averageHeartRate }
 
         var facts: [Fact] = []
         func add(_ title: LocalizedStringResource, _ value: String?) { if let value { facts.append(Fact(title: title, value: value)) } }
@@ -75,9 +78,7 @@ struct WorkoutDetail: Sendable {
         add("Active energy", positive(w.activeEnergy).map { WorkoutFormat.measure($0, UnitEnergy.kilocalories) })
         add("Average heart rate", averageHeartRate.map(WorkoutFormat.beats))
         add("Highest heart rate", w.heartRate.map(\.value).max().map(WorkoutFormat.beats))
-        // Apple's own climb when it is there. The sum of the splits is what an app without one leaves us.
-        let climb = w.elevationAscended ?? all.compactMap(\.climb).reduce(0, +)
-        add("Climb", positive(climb).map { WorkoutFormat.measure($0, UnitLength.meters) })
+        add("Climb", positive(w.climb).map { WorkoutFormat.measure($0, UnitLength.meters) })
         add("Average power", positive(Self.average(trace.compactMap(\.power))).map { WorkoutFormat.measure($0, UnitPower.watts) })
         add("Highest power", positive(w.power.map(\.value).max()).map { WorkoutFormat.measure($0, UnitPower.watts) })
         let steps = w.steps.reduce(0) { $0 + $1.value }
@@ -141,6 +142,8 @@ struct WorkoutLine: Identifiable, Sendable {
     var points: [Point] = []
     var low = 0.0, high = 0.0, average = 0.0
     var ticks: [Double] = []
+    /// From the bottom to the top of the chart, for a curve that is almost flat: left alone, it has no scale or a far too fine one.
+    var scale: [Double]?
     private var reach: TimeInterval
 
     /// nil with too little to draw. `average` is the speed of the whole workout, in metres a second.
@@ -165,7 +168,13 @@ struct WorkoutLine: Identifiable, Sendable {
         (low, high) = (values.min() ?? 0, values.max() ?? 0)
         average = values.reduce(0, +) / Double(values.count)
         if kind == .rate, let speed, speed > 0.05 { average = rate.value(speed) }
-        ticks = isPace ? Self.paces(low, high) : []
+        let least: Double = kind == .rate ? (rate.isPace ? 20 : 2) : kind == .power ? 40 : 20
+        var (bottom, top) = (low, high)
+        if high - low < least {
+            (bottom, top) = (max(0, (low + high - least) / 2), (low + high + least) / 2)
+            scale = isPace ? [top, bottom] : [bottom, top]
+        }
+        ticks = isPace ? Self.paces(bottom, top) : []
     }
 
     var isPace: Bool { kind == .rate && rate.isPace }

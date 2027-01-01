@@ -13,6 +13,8 @@ import SwiftUI
 enum Seed {
     private static let mode = ProcessInfo.processInfo.environment["SILLAGE_SEED"]
     static let isOn = mode != nil
+    /// XCTest cannot turn the simulator dark.
+    static let scheme: ColorScheme? = ProcessInfo.processInfo.environment["SILLAGE_DARK"] == nil ? nil : .dark
     static let types: Set<HKSampleType> = [
         .workoutType(), HKSeriesType.workoutRoute(), HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.stepCount),
         HKQuantityType(.activeEnergyBurned), HKQuantityType(.runningPower), HKQuantityType(.runningSpeed), HKQuantityType(.runningStrideLength),

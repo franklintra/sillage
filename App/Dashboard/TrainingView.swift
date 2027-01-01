@@ -24,7 +24,7 @@ struct TrainingCard: View {
                     LineMark(x: .value("Date", day.date, unit: .day), y: .value("Value", day.fitness)).foregroundStyle(Color.accentColor)
                 }
                 .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
-                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
+                .chartXAxis { dateAxis(from: data.days.suffix(90).first?.date, to: data.days.last?.date) }
                 .frame(height: 110)
                 .accessibilityHidden(true)
             } else {
@@ -113,7 +113,7 @@ struct TrainingView: View {
         let days = data.days.filter { $0.date >= start }
         let selected = touchedDay.flatMap { date in days.last { $0.date <= date } }
         if let shown = selected ?? days.last {
-            section("Fitness and fatigue", note: "Fitness is the average load of 42 days, fatigue that of 7 days. Form is fitness less fatigue: below zero you are tired, above you are rested.") {
+            section("Fitness and fatigue", note: "Fitness is the average load of 42 days, fatigue that of 7 days. Form is the fitness less the fatigue of the day before: below zero you are tired, above you are rested.") {
                 VStack(alignment: .leading, spacing: 4) {
                     TrainingNumbers(day: shown)
                     Text(verbatim: MeasureText.day(shown.date)).font(.caption).foregroundStyle(.secondary)
@@ -129,6 +129,7 @@ struct TrainingView: View {
                 }
                 .chartForegroundStyleScale(domain: [String(localized: "Fitness"), String(localized: "Fatigue")], range: [Color.blue, Color.orange])
                 .chartXSelection(value: $touchedDay)
+                .chartXAxis { dateAxis(from: days.first?.date, to: days.last?.date) }
                 .frame(height: 200)
                 .accessibilityLabel("Fitness and fatigue")
                 Text("Form").font(.subheadline.weight(.semibold))
@@ -139,6 +140,7 @@ struct TrainingView: View {
                     RuleMark(y: .value("Form", 0)).foregroundStyle(.secondary).lineStyle(.init(lineWidth: 1))
                 }
                 .chartXSelection(value: $touchedDay)
+                .chartXAxis { dateAxis(from: days.first?.date, to: days.last?.date) }
                 .frame(height: 120)
                 .accessibilityLabel("Form")
             }
@@ -148,6 +150,7 @@ struct TrainingView: View {
                     BarMark(x: .value("Date", day.date, unit: .day), y: .value("Load", day.load)).foregroundStyle(Color.accentColor)
                 }
                 .chartXSelection(value: $touchedDay)
+                .chartXAxis { dateAxis(from: days.first?.date, to: days.last?.date) }
                 .frame(height: 160)
                 .accessibilityLabel("Load per day")
             }

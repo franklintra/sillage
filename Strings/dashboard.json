@@ -63,7 +63,7 @@
   "This week": "Cette semaine",
   "No workout yet": "Pas encore de séance",
   "Fitness and fatigue": "Forme de fond et fatigue",
-  "Fitness is the average load of 42 days, fatigue that of 7 days. Form is fitness less fatigue: below zero you are tired, above you are rested.": "La forme de fond est la charge moyenne sur 42 jours, la fatigue celle sur 7 jours. La fraîcheur est la forme de fond moins la fatigue : sous zéro, la fatigue domine ; au-dessus, tu as récupéré.",
+  "Fitness is the average load of 42 days, fatigue that of 7 days. Form is the fitness less the fatigue of the day before: below zero you are tired, above you are rested.": "La forme de fond est la charge moyenne sur 42 jours, la fatigue celle sur 7 jours. La fraîcheur est la forme de fond moins la fatigue de la veille : sous zéro, la fatigue domine ; au-dessus, tu as récupéré.",
   "Load per day": "Charge par jour",
   "The load comes from the length and the average heart rate of a workout. A workout without a heart rate counts for nothing.": "La charge vient de la durée et de la fréquence cardiaque moyenne d’une séance. Une séance sans fréquence cardiaque ne compte pas.",
   "Time per week": "Temps par semaine",

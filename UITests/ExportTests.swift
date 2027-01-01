@@ -8,8 +8,6 @@ import XCTest
 final class ExportTests: XCTestCase {
     private let app = XCUIApplication()
 
-    override func tearDown() async throws { XCUIDevice.shared.appearance = .light }
-
     func test1Export() {
         app.launchEnvironment["SILLAGE_SEED"] = "history"
         app.launch()
@@ -60,7 +58,7 @@ final class ExportTests: XCTestCase {
         wait(8)     // the map loads from the network
         picture("workout")
         scroll("workout", pages: 3)
-        app.buttons["Export"].firstMatch.tap()
+        app.navigationBars.buttons["Export"].firstMatch.tap()
         XCTAssertTrue(app.buttons["GPX"].waitForExistence(timeout: 10))
         picture("workout-export")
         app.buttons["GPX"].firstMatch.tap()
@@ -81,7 +79,7 @@ final class ExportTests: XCTestCase {
     }
 
     func test4FrenchAndDark() {
-        XCUIDevice.shared.appearance = .dark
+        app.launchEnvironment["SILLAGE_DARK"] = "1"
         app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
         app.launchEnvironment["SILLAGE_SEED"] = "report"
         app.launch()
@@ -125,7 +123,46 @@ final class ExportTests: XCTestCase {
         XCTAssertTrue(element("seeded").waitForExistence(timeout: 300), "no report in French")
     }
 
+    /// Only pictures: the gallery of the widgets belongs to iOS, and its buttons change with the versions.
+    func test5Widgets() {
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCUIDevice.shared.press(.home)
+        wait(2)
+        XCUIDevice.shared.press(.home)
+        wait(2)
+        for (index, name) in ["Measure", "Last workout", "Form"].enumerated() {
+            home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
+            guard tap(home.buttons["Edit"]), tap(home.buttons["Add Widget"]) else { break }
+            let search = home.searchFields.firstMatch
+            guard tap(search) else { break }
+            search.typeText("Sillage")
+            wait(3)
+            picture("widgets-search")
+            guard tap(home.cells.matching(NSPredicate(format: "label CONTAINS 'Sillage'")).firstMatch) || tap(home.staticTexts["Sillage"].firstMatch) else { break }
+            wait(2)
+            // Small and medium measure, small and medium workout, form.
+            for _ in 0..<[1, 3, 4][index] { home.swipeLeft(); wait(1) }
+            picture("widget-\(name)")
+            _ = tap(home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch)
+            wait(2)
+            _ = tap(home.buttons["Done"])
+        }
+        wait(10)
+        picture("widgets-home")
+        if home.buttons.count == 0 { print(home.debugDescription) }
+    }
+
     // MARK: - Helpers
+
+    private func tap(_ element: XCUIElement) -> Bool {
+        guard element.waitForExistence(timeout: 8), element.isHittable else {
+            picture("widgets-stuck")
+            print("widgets: stopped before", element)
+            return false
+        }
+        element.tap()
+        return true
+    }
 
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
     private func running(_ name: String) -> NSPredicate { NSPredicate(format: "label BEGINSWITH %@", name) }

@@ -108,7 +108,7 @@ struct MetricDetailView: View {
         // The total of today still grows: it would always be the lowest.
         let whole = shown.filter { !$0.isPartial }, all = whole.isEmpty ? shown : whole
         let lowest = all.min { $0.low < $1.low }, highest = all.max { $0.high < $1.high }
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12, alignment: .top)], spacing: 12) {
             tile("Average", MeasureHistory.mean(all.map(\.value)), nil, loaded)
             tile("Lowest", lowest?.low, lowest, loaded)
             tile("Highest", highest?.high, highest, loaded)
@@ -118,11 +118,11 @@ struct MetricDetailView: View {
     private func tile(_ title: LocalizedStringKey, _ value: Double?, _ bucket: MeasureHistory.Bucket?, _ loaded: Loaded) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(verbatim: value.map { text($0, loaded.history) } ?? "–").font(.headline).monospacedDigit()
+            Text(verbatim: value.map { text($0, loaded.history) } ?? "–").font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
             if let bucket { Text(verbatim: date(bucket, loaded.step)).font(.caption).foregroundStyle(.secondary) }
             else { Text("Of what the chart shows").font(.caption).foregroundStyle(.secondary) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
         .accessibilityElement(children: .combine)

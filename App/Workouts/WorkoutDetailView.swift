@@ -116,9 +116,10 @@ private struct WorkoutFacts: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: min(width, 260)), alignment: .topLeading)], alignment: .leading, spacing: 16) {
                 ForEach(facts) { fact in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(fact.title).font(.caption).foregroundStyle(.secondary)
+                        Text(fact.title).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.75)
                         Text(verbatim: fact.value).font(.title3.weight(.semibold)).monospacedDigit().minimumScaleFactor(0.7)
                     }
+                    .lineLimit(1)
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -227,7 +228,7 @@ private struct WorkoutTable: View {
                 Text(verbatim: "#").gridColumnAlignment(.leading)
                 if hasDistance { heading("Distance", "ruler") }
                 heading("Duration", "stopwatch")
-                if hasRate { heading(rate.isPace ? "Pace" : "Speed", "speedometer") }
+                if hasRate { Text(verbatim: rate.unit).accessibilityLabel(rate.isPace ? Text("Pace") : Text("Speed")) }
                 if hasHeart { heading("Heart rate", "heart.fill") }
                 if hasPower { heading("Power", "bolt.fill") }
                 if hasClimb { heading("Climb", "arrow.up.right") }
@@ -239,7 +240,7 @@ private struct WorkoutTable: View {
                     number(row)
                     if hasDistance { cell(row.distance > 0 ? distance(row.distance) : nil) }
                     cell(WorkoutFormat.clock(row.duration))
-                    if hasRate { cell(rate.text(distance: row.distance, duration: row.duration)) }
+                    if hasRate { cell(rate.number(distance: row.distance, duration: row.duration)) }
                     if hasHeart { cell(row.heartRate.map(WorkoutFormat.whole)) }
                     if hasPower { cell(row.power.map { WorkoutFormat.measure($0, UnitPower.watts) }) }
                     if hasClimb { cell(row.climb.map { WorkoutFormat.measure($0, UnitLength.meters) }) }

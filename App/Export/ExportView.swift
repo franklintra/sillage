@@ -222,7 +222,7 @@ private struct ReadyView: View {
                             }
                         }
                     }
-                } header: { Text("\(files.urls.count) files") }
+                } header: { Text(files.urls.count == 1 ? "1 file" : "\(files.urls.count) files") }
             }
             .navigationTitle(Text(verbatim: files.name))
             .navigationBarTitleDisplayMode(.inline)

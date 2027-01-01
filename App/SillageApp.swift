@@ -17,6 +17,7 @@ struct SillageApp: App {
                 .environment(exporter)
                 #if DEBUG
                 .overlay(alignment: .bottom) { SeedMark() }
+                .preferredColorScheme(Seed.scheme)
                 .task { await Seed.runIfAsked() }
                 #endif
         }

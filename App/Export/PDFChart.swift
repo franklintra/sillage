@@ -21,7 +21,6 @@ struct PDFChart {
     var average: Double?
     /// Points further apart than this are not joined: nothing was measured between them.
     var gap: Double
-    var label: (Double) -> String
 
     /// The box holds the plot, and the labels of both axes.
     func draw(_ canvas: PDFCanvas, _ box: CGRect) {
@@ -32,10 +31,12 @@ struct PDFChart {
         func x(_ value: Double) -> CGFloat { plot.minX + plot.width * (value - domain.lowerBound) / (domain.upperBound - domain.lowerBound) }
         func y(_ value: Double) -> CGFloat { plot.maxY - plot.height * (value - bottom) / (top - bottom) }
 
+        // As many digits as the steps need: 73.25 must not read 73.2.
+        let step = marks[1] - marks[0], digits = (0...4).first { abs(step * pow(10, Double($0)) - (step * pow(10, Double($0))).rounded()) < 1e-6 } ?? 4
         for mark in kind == .marks ? [bottom] : marks {
             canvas.line(CGPoint(x: plot.minX, y: y(mark)), CGPoint(x: plot.maxX, y: y(mark)))
             guard kind != .marks else { break }
-            canvas.text(label(mark), CGRect(x: box.minX, y: y(mark) - 4.5, width: 30, height: 10), size: 7, color: PDFCanvas.Ink.second, align: .right)
+            canvas.text(mark.formatted(.number.precision(.fractionLength(digits))), CGRect(x: box.minX, y: y(mark) - 4.5, width: 30, height: 10), size: 7, color: PDFCanvas.Ink.second, align: .right)
         }
         var free = -CGFloat.infinity
         for tick in ticks where domain.contains(tick.x) {

@@ -99,14 +99,14 @@ private struct WorkoutMonthHeader: View {
     var body: some View {
         let count = month.workouts.count
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: month.title.prefix(1).uppercased() + month.title.dropFirst()).font(.headline).foregroundStyle(.primary)
+            Text(verbatim: month.title.prefix(1).uppercased() + month.title.dropFirst()).font(.headline).foregroundStyle(Color.primary)
             HStack(spacing: 12) {
                 Text(count == 1 ? "1 workout" : "\(count) workouts")
                 Text(verbatim: WorkoutFormat.hours(month.duration))
                     .accessibilityLabel(Text(verbatim: WorkoutFormat.hours(month.duration, spoken: true)))
                 if month.distance > 0 { Text(verbatim: WorkoutFormat.measure(month.distance / 1000, UnitLength.kilometers)) }
             }
-            .font(.subheadline).foregroundStyle(.secondary)
+            .font(.subheadline).foregroundStyle(Color.secondary)
         }
         .textCase(nil)
         .accessibilityElement(children: .combine)

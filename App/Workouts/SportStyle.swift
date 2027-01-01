@@ -114,18 +114,29 @@ enum WorkoutFormat {
             }
         }
 
-        func text(value: Double) -> String {
+        var unit: String {
             switch self {
-            case .perKilometre: WorkoutFormat.clock(value) + " /km"
-            case .perHundredMetres: WorkoutFormat.clock(value) + " /100 m"
-            case .speed: WorkoutFormat.measure(value, UnitSpeed.kilometersPerHour, digits: 1)
+            case .perKilometre: "/km"
+            case .perHundredMetres: "/100\u{A0}m"
+            case .speed: "km/h"
             }
+        }
+
+        func text(value: Double) -> String { number(value) + "\u{A0}" + unit }
+
+        private func number(_ value: Double) -> String { isPace ? WorkoutFormat.clock(value) : value.formatted(.number.precision(.fractionLength(1))) }
+
+        /// For a table, whose header has the unit.
+        func number(distance: Double, duration: TimeInterval) -> String? { metresPerSecond(distance, duration).map { number(value($0)) } }
+
+        private func metresPerSecond(_ distance: Double?, _ duration: TimeInterval) -> Double? {
+            guard let distance, distance > 0, duration > 0, distance / duration > 0.05 else { return nil }
+            return distance / duration
         }
 
         /// nil when nothing moved: a pace would have no end.
         func text(distance: Double?, duration: TimeInterval) -> String? {
-            guard let distance, distance > 0, duration > 0, distance / duration > 0.05 else { return nil }
-            return text(value: value(distance / duration))
+            metresPerSecond(distance, duration).map { text(value: value($0)) }
         }
     }
 

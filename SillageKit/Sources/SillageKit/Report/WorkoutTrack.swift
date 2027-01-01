@@ -56,8 +56,7 @@ struct WorkoutTrack {
         let metres = workout.distance ?? (distance.isEmpty ? nil : distance.total), minutes = workout.duration / 60
         totals.distance = metres
         totals.speed = metres.flatMap { $0 > 0 && minutes > 0 ? $0 / workout.duration : nil }
-        let altitudes = moments.compactMap(\.altitude)
-        totals.climb = workout.elevationAscended ?? (altitudes.isEmpty ? nil : Climb.measure(altitudes).up)
+        totals.climb = workout.climb
         let counted = workout.sport.isSwimming ? workout.strokes : workout.sport.isOnFoot ? workout.steps : []
         if !counted.isEmpty, minutes > 0 {
             totals.cadence = RunningTotal(counted).total / minutes

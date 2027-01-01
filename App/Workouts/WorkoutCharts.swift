@@ -71,9 +71,7 @@ private struct WorkoutChart: View {
     @ScaledMetric(relativeTo: .caption) private var height = 150
 
     var body: some View {
-        Chart(line.points) { curve($0) }
-        .chartXScale(domain: 0...length)
-        .chartYScale(domain: .automatic(includesZero: false, reversed: line.isPace))
+        scaled
         .chartXAxis { times }
         .chartYAxis { values }
         .chartXSelection(value: $selection.elapsed)
@@ -82,6 +80,15 @@ private struct WorkoutChart: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(line.title))
         .accessibilityValue(spoken)
+    }
+
+    @ViewBuilder private var scaled: some View {
+        let chart = Chart(line.points) { curve($0) }.chartXScale(domain: 0...length)
+        if let scale = line.scale {
+            chart.chartYScale(domain: scale)
+        } else {
+            chart.chartYScale(domain: .automatic(includesZero: false, reversed: line.isPace))
+        }
     }
 
     private var spoken: Text {
@@ -102,7 +109,9 @@ private struct WorkoutChart: View {
     }
 
     private var times: some AxisContent {
-        AxisMarks(values: .automatic(desiredCount: 4)) { mark in
+        // Round minutes: a chart left alone counts in thousands of seconds.
+        let step = [60.0, 120, 300, 600, 900, 1800, 3600, 7200, 14400].first { length / $0 <= 5 } ?? 43200
+        return AxisMarks(values: Array(stride(from: 0, through: length * 0.92, by: step))) { mark in
             AxisGridLine()
             AxisValueLabel { if let time = mark.as(Double.self) { Text(verbatim: WorkoutFormat.clock(time)) } }
         }

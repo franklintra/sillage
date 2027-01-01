@@ -91,6 +91,16 @@
         }
       }
     },
+    "1 file": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 fichier"
+          }
+        }
+      }
+    },
     "1 workout": {
       "localizations": {
         "fr": {
@@ -1111,12 +1121,12 @@
         }
       }
     },
-    "Fitness is the average load of 42 days, fatigue that of 7 days. Form is fitness less fatigue: below zero you are tired, above you are rested.": {
+    "Fitness is the average load of 42 days, fatigue that of 7 days. Form is the fitness less the fatigue of the day before: below zero you are tired, above you are rested.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La forme de fond est la charge moyenne sur 42 jours, la fatigue celle sur 7 jours. La fraîcheur est la forme de fond moins la fatigue : sous zéro, la fatigue domine ; au-dessus, tu as récupéré."
+            "value": "La forme de fond est la charge moyenne sur 42 jours, la fatigue celle sur 7 jours. La fraîcheur est la forme de fond moins la fatigue de la veille : sous zéro, la fatigue domine ; au-dessus, tu as récupéré."
           }
         }
       }

@@ -270,7 +270,7 @@ private struct MeasureBlock {
             PDFChart(kind: isMark ? .marks : isTotal ? .bars : .line, points: points,
                      domain: min(from, points.first?.start ?? from)...max(to, points.last?.end ?? to),
                      ticks: PDFChart.ticks(from: report.from, to: report.to, calendar: calendar), color: color, average: isMark ? nil : average,
-                     gap: max(usual * 1.5, 3.2 * (spaces.isEmpty ? 0 : spaces[spaces.count / 2])), label: PDFText.number)
+                     gap: max(usual * 1.5, 3.2 * (spaces.isEmpty ? 0 : spaces[spaces.count / 2])))
                 .draw(canvas, CGRect(x: canvas.left, y: canvas.y + 27, width: canvas.width, height: height - 40))
         }
         canvas.y += height
@@ -322,7 +322,7 @@ extension WorkoutPage {
         canvas.need(height)
         title(canvas, name, x: canvas.left, width: canvas.width)
         PDFChart(kind: kind, points: line.map { .init(start: $0.x, end: $0.x + step, value: $0.y) }, domain: 0...max(length, 1),
-                 ticks: PDFChart.ticks(seconds: length), color: color, average: average, gap: max(step * 2.5, 20), label: PDFText.number)
+                 ticks: PDFChart.ticks(seconds: length), color: color, average: average, gap: max(step * 2.5, 20))
             .draw(canvas, CGRect(x: canvas.left, y: canvas.y + 13, width: canvas.width, height: height - 22))
         canvas.y += height
     }
@@ -338,7 +338,7 @@ extension WorkoutPage {
             let range = index == 0 ? "< \(edges[0])" : index == 4 ? "≥ \(edges[3])" : "\(edges[index - 1])–\(edges[index])"
             canvas.text("\(index + 1)", CGRect(x: box.minX, y: y, width: 10, height: 11), size: 8.5, weight: .semibold, color: colors[index])
             canvas.text(range, CGRect(x: box.minX + 12, y: y, width: 48, height: 11), size: 8, color: Ink.second)
-            canvas.fill(CGRect(x: box.minX + 62, y: y + 1, width: max(1, bar * time / most), height: 8.5), colors[index], radius: 2)
+            if time > 0 { canvas.fill(CGRect(x: box.minX + 62, y: y + 1, width: max(1, bar * time / most), height: 8.5), colors[index], radius: 2) }
             canvas.text("\(PDFText.clock(time))  \((time / all).formatted(.percent.precision(.fractionLength(0))))",
                         CGRect(x: box.maxX - 84, y: y, width: 84, height: 11), size: 8, align: .right)
         }

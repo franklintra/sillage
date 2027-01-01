@@ -102,6 +102,13 @@ public extension Workout {
         return result
     }
 
+    /// Metres up: what the recording app gives, else from the altitudes of the route. nil without any.
+    var climb: Double? {
+        if let elevationAscended { return elevationAscended }
+        let altitudes = WorkoutFile(self).seconds().compactMap(\.altitude)
+        return altitudes.isEmpty ? nil : Climb.measure(altitudes).up
+    }
+
     /// Seconds in each of the five zones. Time in a pause or without a heart rate is in none.
     func time(in zones: HeartZones) -> [TimeInterval] {
         var result = [TimeInterval](repeating: 0, count: 5)
