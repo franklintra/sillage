@@ -51,6 +51,7 @@ final class ExportTests: XCTestCase {
         app.staticTexts["Menstrual flow"].firstMatch.reveal(in: app).tap()
         XCTAssertTrue(app.staticTexts["Entries"].waitForExistence(timeout: 30), "a period without a level is no data")
         picture("measure-entries")
+        scroll("measure-entries", pages: 1)
 
         open(tab: "Workouts")
         XCTAssertTrue(workout("Running").waitForExistence(timeout: 60), "no workout in the list")
