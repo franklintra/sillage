@@ -146,6 +146,7 @@ struct ExportView: View {
                     Text("Make the files").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
+                .tint(.deepAccent)
                 .controlSize(.large)
                 .disabled(form.isEmpty)
                 .accessibilityIdentifier("export")

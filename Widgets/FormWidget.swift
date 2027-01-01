@@ -53,7 +53,7 @@ private struct FormWidgetView: View {
     var body: some View {
         if let form = entry.form {
             VStack(alignment: .leading, spacing: 2) {
-                Label("Form", systemImage: "figure.run").font(.caption.weight(.semibold)).foregroundStyle(.tint).widgetAccentable()
+                Label("Form", systemImage: "figure.run").font(.caption.weight(.semibold)).foregroundStyle(Color("AccentColor")).widgetAccentable()
                 Spacer(minLength: 0)
                 Text(form.form, format: .number.precision(.fractionLength(0)).sign(strategy: .always(includingZero: false))).font(.largeTitle.bold()).monospacedDigit()
                 row("Fitness", form.fitness)

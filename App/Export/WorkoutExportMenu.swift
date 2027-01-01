@@ -1,29 +1,38 @@
 import SillageKit
 import SwiftUI
 
-/// Exports one workout and opens the share sheet. For the toolbar of its screen.
+/// The formats of one workout, for the toolbar of its screen. The page itself shows the result, with `shares(_:)`:
+/// a sheet that belongs to a button of the toolbar never opens.
 struct WorkoutExportMenu: View {
     let id: UUID
-    @State private var runner = ExportRunner()
+    let runner: ExportRunner
 
     private static let formats: [ExportFormat] = [.fit, .gpx, .tcx, .csv, .pdf]
 
     var body: some View {
-        Group {
-            if runner.isRunning {
-                Button { runner.cancel() } label: { ProgressView() }
-                    .accessibilityLabel("Cancel the export")
-            } else {
-                Menu("Export", systemImage: "square.and.arrow.up") {
-                    ForEach(Self.formats) { format in
-                        Button { runner.start(request(format), name: format.title) } label: {
-                            Label { Text(verbatim: format.title) } icon: { Image(systemName: format.symbol) }
-                        }
+        if runner.isRunning {
+            Button { runner.cancel() } label: { ProgressView() }
+                .accessibilityLabel("Cancel the export")
+        } else {
+            Menu("Export", systemImage: "square.and.arrow.up") {
+                ForEach(Self.formats) { format in
+                    Button { runner.start(request(format), name: format.title) } label: {
+                        Label { Text(verbatim: format.title) } icon: { Image(systemName: format.symbol) }
                     }
                 }
             }
         }
-        .sheet(item: $runner.ready) { files in
+    }
+
+    private func request(_ format: ExportFormat) -> ExportRequest {
+        ExportRequest(format: format, from: .distantPast, to: .now, workouts: [id])
+    }
+}
+
+extension View {
+    /// Opens the share sheet with the files of `runner`, or says what went wrong.
+    func shares(_ runner: ExportRunner) -> some View {
+        sheet(item: Binding(get: { runner.ready }, set: { runner.ready = $0 })) { files in
             ShareSheet(urls: files.urls).presentationDetents([.medium, .large]).ignoresSafeArea()
         }
         .alert("The export did not work", isPresented: Binding(get: { runner.problem != nil }, set: { if !$0 { runner.problem = nil } })) {
@@ -31,9 +40,5 @@ struct WorkoutExportMenu: View {
         } message: {
             Text(verbatim: runner.problem ?? "")
         }
-    }
-
-    private func request(_ format: ExportFormat) -> ExportRequest {
-        ExportRequest(format: format, from: .distantPast, to: .now, workouts: [id])
     }
 }

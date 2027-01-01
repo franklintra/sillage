@@ -386,14 +386,15 @@ extension WorkoutPage {
     }
 
     private func drawSplits(_ canvas: PDFCanvas) {
+        let inMetres = pace == .hundredMetres, hasClimb = splits.contains { ($0.climb ?? 0) >= 1 }
         let rows = splits.map { split in
-            [((Double(split.id - 1) * splitLength + split.distance) / 1000).formatted(.number.precision(.fractionLength(0...2))),
-             PDFText.clock(split.duration), pace.text(split.distance, split.duration), PDFText.whole(split.heartRate), PDFText.whole(split.climb)]
+            [((Double(split.id - 1) * splitLength + split.distance) / (inMetres ? 1 : 1000)).formatted(.number.precision(.fractionLength(0...(inMetres ? 0 : 2)))),
+             PDFText.clock(split.duration), pace.text(split.distance, split.duration), PDFText.whole(split.heartRate)] + (hasClimb ? [PDFText.whole(split.climb)] : [])
         }
         let columns: [PDFCanvas.Column] = [
-            .init(title: "km", width: 1), .init(title: String(localized: "Duration"), width: 1.4), .init(title: pace.title, width: 1.9),
-            .init(title: String(localized: "bpm"), width: 1), .init(title: String(localized: "Climb"), width: 1.3),
-        ]
+            .init(title: inMetres ? "m" : "km", width: 1), .init(title: String(localized: "Duration"), width: 1.4), .init(title: pace.title, width: 1.9),
+            .init(title: String(localized: "bpm"), width: 1),
+        ] + (hasClimb ? [.init(title: String(localized: "Climb") + " (m)", width: 1.5)] : [])
         // Two columns side by side, so that a long run stays on its page.
         let half = rows.count > 8 ? (rows.count + 1) / 2 : rows.count, height = 16 + CGFloat(half + 1) * 13
         canvas.need(height)

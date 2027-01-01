@@ -14,6 +14,8 @@ struct MeasureSnapshot: Codable, Sendable, Equatable {
     var isSum: Bool
     var days: [Day]
     var newest: Day? { days.last }
+    /// Days from the first to the last.
+    var span: Double { days.isEmpty ? 0 : (days[days.count - 1].date.timeIntervalSince(days[0].date)) / 86400 }
 }
 
 struct WorkoutSnapshot: Codable, Sendable, Equatable {

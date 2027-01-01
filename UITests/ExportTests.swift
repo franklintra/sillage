@@ -62,8 +62,9 @@ final class ExportTests: XCTestCase {
         XCTAssertTrue(app.buttons["GPX"].waitForExistence(timeout: 10))
         picture("workout-export")
         app.buttons["GPX"].firstMatch.tap()
-        wait(8)
+        let shared = isSharing()
         picture("workout-share")
+        XCTAssertTrue(shared, "the share sheet did not open")
     }
 
     func test3ExportForm() {
@@ -76,6 +77,10 @@ final class ExportTests: XCTestCase {
         let share = app.buttons["Share"].firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 120), "the form made no file")
         picture("export-ready")
+        share.tap()
+        let shared = isSharing()
+        picture("export-share")
+        XCTAssertTrue(shared, "the share sheet did not open")
     }
 
     func test4FrenchAndDark() {
@@ -114,6 +119,7 @@ final class ExportTests: XCTestCase {
         wait(2)
         picture("fr-formats")
         back()
+        app.swipeUp()       // from under the button at the bottom
         app.staticTexts["Mesures"].firstMatch.reveal(in: app).tap()
         wait(2)
         picture("fr-export-measures")
@@ -153,6 +159,11 @@ final class ExportTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func isSharing() -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Copy', 'AirDrop', 'Reminders'} OR identifier == 'ActivityListView'"))
+            .firstMatch.waitForExistence(timeout: 30)
+    }
 
     private func tap(_ element: XCUIElement) -> Bool {
         guard element.waitForExistence(timeout: 8), element.isHittable else {

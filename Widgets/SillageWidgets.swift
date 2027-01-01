@@ -45,7 +45,7 @@ struct NothingYet: View {
         case .accessoryInline, .accessoryCircular: Image(systemName: "heart.text.clipboard").accessibilityLabel("No data yet")
         default:
             VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: "heart.text.clipboard").font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
+                Image(systemName: "heart.text.clipboard").font(.title3).foregroundStyle(Color("AccentColor")).accessibilityHidden(true)
                 Text("No data yet").font(.headline)
                 Text("Unlock the iPhone and open Sillage.").font(.caption).foregroundStyle(.secondary)
             }

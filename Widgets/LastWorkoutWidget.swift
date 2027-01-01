@@ -48,7 +48,7 @@ private struct LastWorkoutView: View {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Label { Text(LocalizedStringKey(workout.sport)) } icon: { Image(systemName: SportSymbol.name(activity: workout.activity)) }
-                        .font(.caption.weight(.semibold)).foregroundStyle(.tint).lineLimit(1).minimumScaleFactor(0.7).widgetAccentable()
+                        .font(.caption.weight(.semibold)).foregroundStyle(Color("AccentColor")).lineLimit(1).minimumScaleFactor(0.7).widgetAccentable()
                     Spacer(minLength: 0)
                     Text(verbatim: MeasureText.time(hours: workout.duration / 3600)).font(.title2.bold()).minimumScaleFactor(0.6).lineLimit(1)
                     if let distance { Text(verbatim: distance).font(.headline).foregroundStyle(.secondary) }

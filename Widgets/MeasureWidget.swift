@@ -158,7 +158,13 @@ private struct MeasureWidgetView: View {
         }
         .chartYScale(domain: .automatic(includesZero: snapshot.isSum))
         .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
-        .chartXAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
+        .chartXAxis {
+            if snapshot.span < 10 {
+                AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true) }
+            } else {
+                dateAxis(from: snapshot.days.first?.date, to: snapshot.days.last?.date, count: 2)
+            }
+        }
         .widgetAccentable()
     }
 }

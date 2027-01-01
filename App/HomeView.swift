@@ -57,7 +57,7 @@ struct HomeView: View {
                 Button { Task { await exporter.authorize() } } label: {
                     Text("Allow Apple Health").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large).accessibilityIdentifier("allow")
+                .buttonStyle(.borderedProminent).tint(.deepAccent).controlSize(.large).accessibilityIdentifier("allow")
             }
             .padding(.vertical, 8)
         }

@@ -9,6 +9,7 @@ struct WorkoutDetailView: View {
     @State private var problem: WorkoutProblem?
     @State private var isGone = false
     @State private var editsHeart = false
+    @State private var runner = ExportRunner()
 
     init(id: UUID) { self.id = id }
 
@@ -28,7 +29,8 @@ struct WorkoutDetailView: View {
         }
         .navigationTitle(detail.map { Text(verbatim: SportStyle.name($0.workout.sport.label)) } ?? Text("Workout"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if detail != nil { ToolbarItem(placement: .primaryAction) { WorkoutExportMenu(id: id) } } }
+        .toolbar { if detail != nil { ToolbarItem(placement: .primaryAction) { WorkoutExportMenu(id: id, runner: runner) } } }
+        .shares(runner)
         .task(id: id) { await load() }
         .onChange(of: scene) { _, now in if now == .active, problem != nil { Task { await load() } } }
     }
