@@ -154,7 +154,7 @@ struct ReportTables {
         let points = measure.points, clock = self.clock, isWide = self.isWide
         let hasEnd = report.grain == .raw && points.contains { $0.end > $0.start }
         let hasRange = Self.hasRange(points), hasText = points.contains { $0.text != nil }
-        var headers = [translate(hasEnd ? "Start" : "Date")]
+        var headers = [translate(hasEnd ? "Start time" : "Date")]
         if hasEnd { headers.append(translate("End")) }
         headers.append(measure.header)
         if hasRange { headers += [translate("Lowest"), translate("Highest")] }
