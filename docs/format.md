@@ -1,5 +1,7 @@
 # The files
 
+These are the files of the sync. Those that a person makes in the Export tab are in [exports.md](exports.md).
+
 ## Workouts: FIT
 
 The name is `<local date>-<local time>-<sport>-<source>.fit`. The source is the name of the app or device in Apple Health, with spaces in place of hyphens.
