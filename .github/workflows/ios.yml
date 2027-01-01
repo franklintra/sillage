@@ -73,7 +73,7 @@ jobs:
                   if re.search(r"iPhone \d+ Pro$", x["name"]): print(x["udid"]); sys.exit()')
           echo "SIM=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
-          xcodebuild test -project Sillage.xcodeproj -scheme Sillage -destination "id=$id" -derivedDataPath build/dd \
+          perl -e "alarm shift; exec @ARGV" 900 xcodebuild test -project Sillage.xcodeproj -scheme Sillage -destination "id=$id" -derivedDataPath build/dd \
             -resultBundlePath build/result.xcresult CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- > build/test.log 2>&1 \
             || { grep -E 'error:|failed|BUILD|seed:' build/test.log | sort -u | head -60; touch build/failed; }
       - name: Check the files

@@ -21,7 +21,7 @@ struct SillageApp: App {
         }
         .onChange(of: scene) { _, now in
             switch now {
-            case .active: Task { await exporter.sync() }
+            case .active: Task { await exporter.askForNew(); await exporter.sync() }
             case .background: Background.schedule()
             default: break
             }
@@ -39,9 +39,9 @@ enum Background {
             BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { task in
                 let task = Box(task)
                 MainActor.assumeIsolated {
-                    schedule()
                     let work = Task {
                         await Exporter.shared.sync(history: id == history)
+                        schedule()
                         task.value.setTaskCompleted(success: !Task.isCancelled)
                     }
                     task.value.expirationHandler = {
@@ -60,7 +60,8 @@ enum Background {
 
     @MainActor static func schedule() {
         let soon = BGAppRefreshTaskRequest(identifier: refresh)
-        soon.earliestBeginDate = .now.addingTimeInterval(3 * 3600)
+        // After a run that found the phone locked, soon: the data of a workout wait for it.
+        soon.earliestBeginDate = .now.addingTimeInterval(Exporter.shared.problem == .locked ? 10 * 60 : 3 * 3600)
         try? BGTaskScheduler.shared.submit(soon)
         guard !Exporter.shared.ledger.historyDone else { return }
         let long = BGProcessingTaskRequest(identifier: history)

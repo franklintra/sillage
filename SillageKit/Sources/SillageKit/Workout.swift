@@ -54,6 +54,7 @@ public struct Workout: Sendable {
     public var productType: String?
     public var isIndoor: Bool?
     public var isOpenWater = false
+    public var isPool = false
 
     public var activeEnergy: Double?      // kcal
     public var basalEnergy: Double?       // kcal
@@ -88,7 +89,7 @@ public struct Workout: Sendable {
         (self.duration, self.timeZone, self.sourceName) = (duration, timeZone, sourceName)
     }
 
-    public var sport: Sport { Sport(activity: activity, indoor: isIndoor == true, openWater: isOpenWater) }
+    public var sport: Sport { Sport(activity: activity, indoor: isIndoor == true, openWater: isOpenWater, pool: isPool || poolLength != nil) }
 
     /// `2026-11-01-170749-Running-Apple Watch.fit`: local date and time, sport, source.
     public var fileName: String {

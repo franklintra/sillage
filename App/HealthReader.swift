@@ -49,6 +49,7 @@ struct HealthReader: Sendable {
         w.isIndoor = metadata[HKMetadataKeyIndoorWorkout] as? Bool
         let water = metadata[HKMetadataKeySwimmingLocationType] as? Int
         w.isOpenWater = water == HKWorkoutSwimmingLocationType.openWater.rawValue
+        w.isPool = water == HKWorkoutSwimmingLocationType.pool.rawValue
         w.poolLength = quantity(HKMetadataKeyLapLength, .meter())
         w.elevationAscended = quantity(HKMetadataKeyElevationAscended, .meter())
         w.elevationDescended = quantity(HKMetadataKeyElevationDescended, .meter())
@@ -102,13 +103,18 @@ struct HealthReader: Sendable {
     private func readings(_ identifier: HKQuantityTypeIdentifier, _ unit: HKUnit, _ workout: HKWorkout,
                           orSameSource: Bool = false) async throws -> [Reading] {
         let type = HKQuantityType(identifier)
-        let tied = try await series(type, unit, HKQuery.predicateForObjects(from: workout))
+        let tied = try await ifAllowed([]) { try await series(type, unit, HKQuery.predicateForObjects(from: workout)) }
         guard tied.isEmpty, orSameSource else { return tied }
         let during = NSCompoundPredicate(andPredicateWithSubpredicates: [
             HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate),
             HKQuery.predicateForObjects(from: workout.sourceRevision.source),
         ])
-        return try await series(type, unit, during)
+        return try await ifAllowed([]) { try await series(type, unit, during) }
+    }
+
+    /// A type that the person was never asked about (iOS can add some) has no data yet. It must not stop the rest.
+    private func ifAllowed<T>(_ empty: T, _ read: () async throws -> T) async throws -> T {
+        do { return try await read() } catch let error as HKError where error.code == .errorAuthorizationNotDetermined { return empty }
     }
 
     /// Every value, also those that HealthKit packs many to a sample.
@@ -169,14 +175,16 @@ struct HealthReader: Sendable {
             var work: [@Sendable () async throws -> DayFile.Series] = []
             for (metric, type, unit) in quantities {
                 work.append {
-                    let data = metric.kind == .sum
-                        ? try await minutes(metric, type, unit, start, end, zone)
-                        : try await values(metric, type, unit, start, end, zone)
+                    let data = try await ifAllowed([]) {
+                        metric.kind == .sum
+                            ? try await minutes(metric, type, unit, start, end, zone)
+                            : try await values(metric, type, unit, start, end, zone)
+                    }
                     return .init(name: metric.name, units: metric.unit, data: data)
                 }
             }
             for (kind, type) in events {
-                work.append { .init(name: kind.name, units: kind == .sleep ? "stage" : "event", data: try await self.events(kind, type, start, end, zone)) }
+                work.append { .init(name: kind.name, units: kind == .sleep ? "stage" : "event", data: try await ifAllowed([]) { try await self.events(kind, type, start, end, zone) }) }
             }
             var next = 0
             while next < min(8, work.count) { group.addTask(operation: work[next]); next += 1 }
@@ -194,11 +202,19 @@ struct HealthReader: Sendable {
         let collection = try await HKStatisticsCollectionQueryDescriptor(
             predicate: predicate, options: [.cumulativeSum, .separateBySource], anchorDate: start, intervalComponents: DateComponents(minute: 1)
         ).result(for: store)
+        // Some apps write one amount for a whole day. Cut in minutes, it fills those where the phone counted
+        // nothing, and the minutes add up to more than the day. The total of the day is the right one.
+        let whole = try await HKStatisticsQueryDescriptor(predicate: predicate, options: .cumulativeSum).result(for: store)?.sumQuantity()?.doubleValue(for: unit) ?? 0
+        var sum = 0.0
+        collection.enumerateStatistics(from: start, to: end.addingTimeInterval(-1)) { statistics, _ in
+            sum += statistics.sumQuantity()?.doubleValue(for: unit) ?? 0
+        }
+        let scale = sum > 0 && whole > 0 ? whole / sum : 1
         var entries: [Entry] = []
         collection.enumerateStatistics(from: start, to: end.addingTimeInterval(-1)) { statistics, _ in
             guard let amount = statistics.sumQuantity()?.doubleValue(for: unit), amount > 0 else { return }
             let sources = (statistics.sources ?? []).map(\.name).sorted().joined(separator: "|")
-            entries.append(Entry(date: statistics.startDate, qty: amount * metric.factor, source: sources, zone: zone))
+            entries.append(Entry(date: statistics.startDate, qty: amount * scale * metric.factor, source: sources, zone: zone))
         }
         return entries
     }
@@ -227,14 +243,33 @@ struct HealthReader: Sendable {
         }
     }
 
-    /// The day of the oldest measure or workout, nil when there is none (or no permission).
-    func firstDate() async throws -> Date? {
-        var first: Date?
-        for type in [HKObjectType.workoutType()] + Self.measureTypes {
-            let oldest = try await HKSampleQueryDescriptor(predicates: [.sample(type: type)], sortDescriptors: [SortDescriptor(\.startDate)], limit: 1)
-                .result(for: store).first?.startDate
-            if let oldest { first = min(first ?? oldest, oldest) }
+    /// The measures that iOS never asked about.
+    func undetermined() async -> [String] {
+        var names: [String] = []
+        for (name, type) in Self.quantities.map({ ($0.metric.name, $0.type as HKSampleType) }) + Self.events.map({ ($0.kind.name, $0.type as HKSampleType) }) {
+            do { _ = try await HKSampleQueryDescriptor(predicates: [.sample(type: type)], sortDescriptors: [], limit: 1).result(for: store) }
+            catch let error as HKError where error.code == .errorAuthorizationNotDetermined { names.append(name) } catch {}
         }
-        return first
+        return names
+    }
+
+    static var names: [String] { quantities.map(\.metric.name) + events.map(\.kind.name) }
+
+    /// The first and last reading of each measure. One that is absent has no data, or no permission.
+    func spans() async throws -> [String: [Date]] {
+        var spans: [String: [Date]] = [:]
+        for (name, type) in Self.quantities.map({ ($0.metric.name, $0.type as HKSampleType) }) + Self.events.map({ ($0.kind.name, $0.type as HKSampleType) }) {
+            if let first = try await edge(type, .forward), let last = try await edge(type, .reverse) { spans[name] = [first, last] }
+        }
+        return spans
+    }
+
+    func firstWorkout() async throws -> Date? { try await edge(.workoutType(), .forward) }
+
+    private func edge(_ type: HKSampleType, _ order: SortOrder) async throws -> Date? {
+        try await ifAllowed(nil) {
+            try await HKSampleQueryDescriptor(predicates: [.sample(type: type)], sortDescriptors: [SortDescriptor(\.startDate, order: order)], limit: 1)
+                .result(for: store).first?.startDate
+        }
     }
 }

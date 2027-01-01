@@ -24,7 +24,7 @@ struct HomeView: View {
                         } label: { Label("Measures", systemImage: "waveform.path.ecg") }
                     }
                 } footer: {
-                    Text("Choose a folder in iCloud Drive to find the files on your computer. Workouts are FIT files, and each day of measures is a JSON file.")
+                    Text("Choose a folder in iCloud Drive: the files go there, and their copy on this iPhone is removed once iCloud has them. Workouts are FIT files, and each day of measures is a JSON file.")
                 }
                 if exporter.asked {
                     Section {
@@ -69,6 +69,9 @@ struct HomeView: View {
                 .accessibilityIdentifier("workouts")
             LabeledContent("Last export") {
                 if let last = exporter.ledger.lastRun { Text(last, format: .dateTime.day().month().hour().minute()) } else { Text("Not yet") }
+            }
+            if exporter.folderChosen, !exporter.ledger.onPhone.isEmpty {
+                LabeledContent("Waiting for iCloud", value: exporter.ledger.onPhone.count.formatted())
             }
             switch exporter.phase {
             case .idle: EmptyView()

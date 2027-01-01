@@ -147,6 +147,9 @@ public struct WorkoutFile {
             result.append(Length(span: length.span, active: true, style: length.style,
                                  strokes: strokes.amount(length.span).rounded()))
         }
+        if let last = result.last, workout.end.timeIntervalSince(last.span.end) >= Self.shortestRest {
+            result.append(Length(span: .init(last.span.end, workout.end), active: false, strokes: 0))
+        }
         return result
     }
 
@@ -247,7 +250,7 @@ public struct WorkoutFile {
         let metres = distance.isEmpty ? nil : distance.amount(lap.span)
         let own = lengths.enumerated().filter { $0.element.span.start >= lap.span.start.addingTimeInterval(-0.5) && $0.element.span.end <= lap.span.end.addingTimeInterval(0.5) }
         let active = own.filter(\.element.active)
-        let cadence = Self.split(stats.cadence.average), top = Self.split(stats.cadence.maximum)
+        let cadence = Self.split(cadence(stats, lap.span, time)), top = Self.split(stats.cadence.maximum)
         let climb = Climb.measure(inside.compactMap(\.altitude))
         let hasRoute = inside.contains { $0.altitude != nil }
         let styles = Set(active.map { Self.stroke($0.element.style) })
@@ -282,23 +285,21 @@ public struct WorkoutFile {
 
     private func session(_ fit: inout FITEncoder, _ seconds: [Second], _ laps: Int, _ lengths: [Length]) {
         let stats = Totals(seconds), whole = Workout.Span(workout.start, workout.end)
-        let cadence = Self.split(stats.cadence.average), top = Self.split(stats.cadence.maximum)
+        let cadence = Self.split(cadence(stats, whole, workout.duration)), top = Self.split(stats.cadence.maximum)
         let metres = workout.distance ?? (distance.isEmpty ? nil : distance.total)
         let active = lengths.filter(\.active)
         let moving = active.isEmpty ? nil : active.reduce(0) { $0 + $1.span.duration }
-        let clock = moving ?? workout.duration
-        let pace = metres.flatMap { $0 > 0 && clock > 0 ? $0 / clock : nil }
+        let pace = metres.flatMap { $0 > 0 && workout.duration > 0 ? $0 / workout.duration : nil }
         let altitudes = seconds.compactMap(\.altitude), climb = Climb.measure(altitudes)
         let height = altitudes.reduce(into: Statistics()) { $0.add($1) }
         let points = seconds.compactMap(\.point)
-        let energy = workout.activeEnergy.map { $0 + (workout.basalEnergy ?? 0) }
         var developer: [(FITDeveloperField, FITValue)] = [
             (Dev.id, .bytes(Self.bytes(workout.id))), (Dev.activity, .number(Double(workout.activity))),
         ]
         if let indoor = workout.isIndoor { developer.append((Dev.indoor, .number(indoor ? 1 : 0))) }
         if let humidity = workout.humidity { developer.append((Dev.humidity, .number(humidity * 100))) }
         if let effort = workout.averageMETs { developer.append((Dev.effort, .number(effort * 100))) }
-        if let active = workout.activeEnergy { developer.append((Dev.activeEnergy, .number(active))) }
+        if let rest = workout.basalEnergy { developer.append((Dev.restingEnergy, .number(rest))) }
         fit.write(18, [
             (.init(254, .uint16), .number(0)), (.init(253, .uint32), Self.time(workout.end)),
             (.init(0, .enumeration), .number(8)), (.init(1, .enumeration), .number(1)), (.init(28, .enumeration), .number(0)),
@@ -306,7 +307,7 @@ public struct WorkoutFile {
             (.init(5, .enumeration), .number(Double(sport.sport))), (.init(6, .enumeration), .number(Double(sport.subSport))),
             (.init(7, .uint32, scale: 1000), .number(whole.duration)), (.init(8, .uint32, scale: 1000), .number(workout.duration)),
             (.init(9, .uint32, scale: 100), Self.number(metres)),
-            (.init(10, .uint32), cycles(whole)), (.init(11, .uint16), Self.number(energy)),
+            (.init(10, .uint32), cycles(whole)), (.init(11, .uint16), Self.number(workout.activeEnergy)),
             (.init(14, .uint16, scale: 1000), Self.number(pace)), (.init(124, .uint32, scale: 1000), Self.number(pace)),
             (.init(125, .uint32, scale: 1000), Self.number(stats.speed.maximum)),
             (.init(16, .uint8), Self.number(stats.heart.average)), (.init(17, .uint8), Self.number(stats.heart.maximum)),
@@ -325,8 +326,8 @@ public struct WorkoutFile {
             (.init(134, .uint16, scale: 10), Self.number(stats.stride.average.map { $0 * 1000 })),
             (.init(57, .sint8), Self.number(workout.temperature)),
             (.init(25, .uint16), .number(0)), (.init(26, .uint16), .number(Double(laps))),
-            (.init(44, .uint16, scale: 100), lengths.isEmpty ? nil : Self.number(workout.poolLength)),
-            (.init(46, .enumeration), lengths.isEmpty ? nil : .number(0)),
+            (.init(44, .uint16, scale: 100), Self.number(workout.poolLength)),
+            (.init(46, .enumeration), workout.poolLength.map { _ in .number(0) }),
             (.init(33, .uint16), lengths.isEmpty ? nil : .number(Double(active.count))),
             (.init(47, .uint16), lengths.isEmpty ? nil : .number(Double(active.count))),
             (.init(59, .uint32, scale: 1000), Self.number(moving)),
@@ -352,6 +353,12 @@ public struct WorkoutFile {
         return sport.isOnFoot && !steps.isEmpty ? .number(steps.amount(span) / 2) : nil
     }
 
+    /// On foot, the strides over the time: the seconds without a step count too.
+    private func cadence(_ stats: Totals, _ span: Workout.Span, _ time: TimeInterval) -> Double? {
+        guard sport.isOnFoot else { return stats.cadence.average }
+        return steps.isEmpty || time <= 0 ? nil : steps.amount(span) / 2 / time * 60
+    }
+
     private struct Totals {
         var heart = Statistics(), cadence = Statistics(), power = Statistics(), speed = Statistics()
         var stride = Statistics(), contact = Statistics(), oscillation = Statistics()
@@ -359,7 +366,7 @@ public struct WorkoutFile {
         init(_ seconds: some Sequence<Second>) {
             for second in seconds {
                 heart.add(second.heartRate)
-                cadence.add(second.cadence.flatMap { $0 > 0 ? $0 : nil })
+                cadence.add(second.cadence)
                 power.add(second.power)
                 speed.add(second.speed)
                 stride.add(second.stride)
@@ -413,7 +420,7 @@ public struct WorkoutFile {
         static let activity = FITDeveloperField(number: 2, name: "SESSION ACTIVITY TYPE", storage: .uint16, size: 2)
         static let humidity = FITDeveloperField(number: 3, name: "SESSION WEATHER HUMIDITY", storage: .uint16, size: 2)
         static let effort = FITDeveloperField(number: 4, name: "AVG METs", storage: .uint16, size: 2)
-        static let activeEnergy = FITDeveloperField(number: 5, name: "ACTIVE ENERGY", storage: .uint16, size: 2)
-        static let all = [id, indoor, activity, humidity, effort, activeEnergy]
+        static let restingEnergy = FITDeveloperField(number: 5, name: "RESTING ENERGY", storage: .uint16, size: 2)
+        static let all = [id, indoor, activity, humidity, effort, restingEnergy]
     }
 }

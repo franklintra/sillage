@@ -14,8 +14,9 @@ FRENCH = {
     "In this app": "Dans l’app",
     "Folder": "Dossier",
     "Measures": "Mesures",
-    "Choose a folder in iCloud Drive to find the files on your computer. Workouts are FIT files, and each day of measures is a JSON file.":
-        "Choisis un dossier dans iCloud Drive pour retrouver les fichiers sur ton ordinateur. Les séances sont des fichiers FIT, et chaque jour de mesures est un fichier JSON.",
+    "Waiting for iCloud": "En attente d’iCloud",
+    "Choose a folder in iCloud Drive: the files go there, and their copy on this iPhone is removed once iCloud has them. Workouts are FIT files, and each day of measures is a JSON file.":
+        "Choisis un dossier dans iCloud Drive : les fichiers y vont, et leur copie sur cet iPhone s’efface une fois qu’iCloud les a. Les séances sont des fichiers FIT, et chaque jour de mesures est un fichier JSON.",
     "Write everything again": "Tout réécrire",
     "Write every file again?": "Réécrire tous les fichiers ?",
     "The files that did not change stay as they are.": "Les fichiers qui n’ont pas changé restent tels quels.",

@@ -31,12 +31,12 @@
         }
       }
     },
-    "Choose a folder in iCloud Drive to find the files on your computer. Workouts are FIT files, and each day of measures is a JSON file.": {
+    "Choose a folder in iCloud Drive: the files go there, and their copy on this iPhone is removed once iCloud has them. Workouts are FIT files, and each day of measures is a JSON file.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisis un dossier dans iCloud Drive pour retrouver les fichiers sur ton ordinateur. Les séances sont des fichiers FIT, et chaque jour de mesures est un fichier JSON."
+            "value": "Choisis un dossier dans iCloud Drive : les fichiers y vont, et leur copie sur cet iPhone s’efface une fois qu’iCloud les a. Les séances sont des fichiers FIT, et chaque jour de mesures est un fichier JSON."
           }
         }
       }
@@ -177,6 +177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "L’iPhone était verrouillé. L’export reprend au prochain déverrouillage."
+          }
+        }
+      }
+    },
+    "Waiting for iCloud": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente d’iCloud"
           }
         }
       }

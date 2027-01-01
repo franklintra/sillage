@@ -42,11 +42,11 @@ def load(name):
 
 run = load("-Running-")
 s = run["session"][0]
-for key, want in {"sport": "running", "total_distance": 5400.0, "total_timer_time": 1800.0, "total_calories": 440, "avg_heart_rate": 140,
+for key, want in {"sport": "running", "total_distance": 5400.0, "total_timer_time": 1800.0, "total_calories": 400, "avg_heart_rate": 140,
                   "max_heart_rate": 160, "min_heart_rate": 120, "avg_running_cadence": 90, "avg_power": 250, "enhanced_avg_speed": 3.0,
                   "avg_step_length": 1000.0, "avg_stance_time": 240.0, "avg_vertical_oscillation": 90.0, "avg_vertical_ratio": 9.0,
                   "total_strides": 2700, "avg_temperature": -3, "num_laps": 6, "SESSION ACTIVITY TYPE": 37, "SESSION INDOOR": 0,
-                  "SESSION WEATHER HUMIDITY": 6400, "AVG METs": 950, "ACTIVE ENERGY": 400}.items():
+                  "SESSION WEATHER HUMIDITY": 6400, "AVG METs": 950, "RESTING ENERGY": 40}.items():
     check(f"run session {key}", s.get(key), want, 0.01)
 check("run start", str(s["start_time"]), "2026-06-01 06:00:00")
 check("run climb", s["total_ascent"], 100.0, 4)
@@ -64,10 +64,10 @@ check("run lap heart", [lap["avg_heart_rate"] for lap in run["lap"]], [120, 120,
 swim = load("-Swimming-")
 s = swim["session"][0]
 for key, want in {"sport": "swimming", "sub_sport": "lap_swimming", "pool_length": 50.0, "num_active_lengths": 4, "total_distance": 200.0,
-                  "total_moving_time": 200.0, "enhanced_avg_speed": 1.0, "num_laps": 2}.items():
+                  "total_moving_time": 200.0, "enhanced_avg_speed": 200 / 300, "num_laps": 2}.items():
     check(f"swim session {key}", s.get(key), want, 0.01)
 check("swim strokes", s.get("total_strokes") or s.get("total_cycles"), 80)
-check("swim lengths", [x["length_type"] for x in swim["length"]], ["active", "active", "idle", "active", "active"])
+check("swim lengths", [x["length_type"] for x in swim["length"]], ["active", "active", "idle", "active", "active", "idle"])
 check("swim rest", swim["length"][2]["total_timer_time"], 30.0, 0.01)
 check("swim length", {k: swim["length"][0][k] for k in ("total_strokes", "avg_swimming_cadence", "avg_speed", "swim_stroke")},
       {"total_strokes": 20, "avg_swimming_cadence": 24, "avg_speed": 1.0, "swim_stroke": "freestyle"})

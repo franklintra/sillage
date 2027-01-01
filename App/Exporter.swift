@@ -1,12 +1,20 @@
+import CryptoKit
 import Foundation
 import HealthKit
 import Observation
 import SillageKit
+import UIKit
 
 /// What was written already. Kept in the app, never in the chosen folder.
 struct Ledger: Codable {
+    /// Raised when the content of the files changes: everything is then read again, and the files that differ are written.
+    static let currentFormat = 2
+    var format = Ledger.currentFormat
     var anchor: Data?                       // where the last reading of the workouts stopped
     var files: [UUID: String] = [:]         // workout to file
+    var written: [String: String] = [:]     // file to the digest of its bytes: an unchanged file is not written again
+    var onPhone: Set<String> = []           // files whose copy on the phone can go once iCloud has them
+    var spans: [String: [Date]] = [:]       // measure to its first and last reading, so that the history skips the others
     var unsettled: [UUID: Date] = [:]       // workouts whose route or readings may still arrive, until then
     var historyNext: String?                // next day to write, going back in time
     var historyFirst: String?               // the oldest day
@@ -14,6 +22,27 @@ struct Ledger: Codable {
     var days = 0                            // daily files written by the history
     var lastRun: Date?
     var lastDeepRun: Date?
+
+    init() {}
+
+    /// A field that an older version did not write starts empty, so an update never exports everything again.
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ empty: T) -> T { (try? box.decodeIfPresent(T.self, forKey: key)) ?? empty }
+        format = read(.format, 1)
+        anchor = read(.anchor, nil)
+        files = read(.files, [:])
+        written = read(.written, [:])
+        onPhone = read(.onPhone, [])
+        spans = read(.spans, [:])
+        unsettled = read(.unsettled, [:])
+        historyNext = read(.historyNext, nil)
+        historyFirst = read(.historyFirst, nil)
+        historyDone = read(.historyDone, false)
+        days = read(.days, 0)
+        lastRun = read(.lastRun, nil)
+        lastDeepRun = read(.lastDeepRun, nil)
+    }
 }
 
 @MainActor @Observable
@@ -71,17 +100,23 @@ final class Exporter {
         return []
     }
 
+    /// Asks again when iOS knows a measure that it did not before. It shows nothing when all is answered.
+    func askForNew() async {
+        guard asked, (try? await store.statusForAuthorizationRequest(toShare: Self.shareTypes, read: HealthReader.readTypes)) == .shouldRequest else { return }
+        try? await store.requestAuthorization(toShare: Self.shareTypes, read: HealthReader.readTypes)
+    }
+
     /// Called at every launch: HealthKit forgets the observers of an app that ended.
     func observe() {
         guard asked, observers.isEmpty, HKHealthStore.isHealthDataAvailable() else { return }
-        let hourly: [HKSampleType] = [HKCategoryType(.sleepAnalysis), HKQuantityType(.restingHeartRate), HKQuantityType(.vo2Max)]
+        let hourly: [HKSampleType] = [HKCategoryType(.sleepAnalysis), HKQuantityType(.restingHeartRate), HKQuantityType(.vo2Max), HKQuantityType(.stepCount)]
         for (type, frequency) in [(HKObjectType.workoutType() as HKSampleType, HKUpdateFrequency.immediate)] + hourly.map({ ($0, .hourly) }) {
             let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
                 // Always answered: after three silences HealthKit stops waking the app.
                 let done = Done(call: completion)
                 guard error == nil else { return done.call() }
                 Task { @MainActor in
-                    await Exporter.shared.sync(history: false)
+                    await Exporter.shared.syncInBackground()
                     done.call()
                 }
             }
@@ -95,9 +130,11 @@ final class Exporter {
 
     func choose(_ url: URL) async {
         do {
+            let first = !Folder.isChosen
             try Folder.choose(url)
             folderChosen = true
-            await startOver()
+            // What the app kept for itself moves there. From one chosen folder to another, all is written again.
+            if first { await sync() } else { await startOver() }
         } catch { problem = .folder }
     }
 
@@ -134,16 +171,64 @@ final class Exporter {
 
     func stop() { current?.cancel() }
 
+    /// A wake-up by HealthKit. iOS gives little time: the last days, never the history.
+    func syncInBackground() async {
+        let extra = UIApplication.shared.beginBackgroundTask { Task { @MainActor in Exporter.shared.stop() } }
+        await sync(history: UIApplication.shared.applicationState == .active)
+        // Apple Health is closed while the phone is locked, and it does not call again for the same workout.
+        Background.schedule()
+        UIApplication.shared.endBackgroundTask(extra)
+    }
+
+    private func write(_ data: Data, _ path: String, _ folder: Folder) throws {
+        let digest = SHA256.hash(data: data).prefix(12).map { String($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        guard ledger.written[path] != digest else { return }
+        try folder.write(data, to: path)
+        ledger.written[path] = digest
+        if !folder.isOwn { ledger.onPhone.insert(path) }
+    }
+
+    /// Into the chosen folder, what was written before there was one. The app keeps nothing.
+    private func moveOut(_ folder: Folder) throws {
+        guard !folder.isOwn else { return }
+        for part in ["Workouts", "Metrics"] {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: Folder.own.root.appending(path: part).path)) ?? []
+            for name in names where name.hasSuffix(".fit") || name.hasSuffix(".json") {
+                try Task.checkCancellation()
+                let path = part + "/" + name
+                try folder.write(try Data(contentsOf: Folder.own.root.appending(path: path)), to: path)
+                ledger.onPhone.insert(path)
+                try Folder.own.remove(path)
+            }
+        }
+        try save()
+    }
+
+    /// Leaves in iCloud only what iCloud has.
+    private func freePhone(_ folder: Folder) throws {
+        for path in ledger.onPhone.sorted() where folder.free(path) != .uploading { ledger.onPhone.remove(path) }
+        try save()
+    }
+
     private func run(history: Bool) async {
         do {
             let folder = try Folder.open()
             defer { folder.close() }
             problem = nil
+            if ledger.format != Ledger.currentFormat {
+                (ledger.anchor, ledger.historyNext, ledger.historyFirst, ledger.historyDone, ledger.days) = (nil, nil, nil, false, 0)
+                (ledger.lastDeepRun, ledger.format) = (nil, Ledger.currentFormat)
+                try save()
+            }
+            try moveOut(folder)
             try await exportWorkouts(folder)
             try await exportRecentDays(folder)
             ledger.lastRun = .now
-            try save()
-            if history { try await exportHistory(folder) }
+            try freePhone(folder)
+            if history {
+                try await exportHistory(folder)
+                try freePhone(folder)
+            }
         } catch is CancellationError {
         } catch Folder.Problem.gone {
             problem = .folder
@@ -168,7 +253,11 @@ final class Exporter {
             }
             // Only what HealthKit says was deleted: an empty answer can also mean "no permission".
             for gone in result.deletedObjects {
-                if let path = ledger.files.removeValue(forKey: gone.uuid) { try folder.remove(path) }
+                if let path = ledger.files.removeValue(forKey: gone.uuid) {
+                    try folder.remove(path)
+                    ledger.written[path] = nil
+                    ledger.onPhone.remove(path)
+                }
                 ledger.unsettled[gone.uuid] = nil
             }
             ledger.anchor = try NSKeyedArchiver.archivedData(withRootObject: result.newAnchor, requiringSecureCoding: true)
@@ -193,7 +282,7 @@ final class Exporter {
         if ledger.files[hk.uuid] == nil, ledger.files.values.contains(path) {
             path = String(path.dropLast(4)) + " (\(hk.uuid.uuidString.prefix(4))).fit"
         }
-        try folder.write(data, to: path)
+        try write(data, path, folder)
         ledger.files[hk.uuid] = path
         let settled = hk.endDate.addingTimeInterval(Self.settling)
         ledger.unsettled[hk.uuid] = settled > .now ? settled : nil
@@ -209,13 +298,13 @@ final class Exporter {
     }
 
     @discardableResult
-    private func exportDay(_ date: Date, _ folder: Folder) async throws -> Bool {
+    private func exportDay(_ date: Date, _ folder: Folder, skip: Set<String> = []) async throws -> Bool {
         try Task.checkCancellation()
         let calendar = Calendar.current, start = calendar.startOfDay(for: date)
-        let day = try await reader.day(start, calendar.date(byAdding: .day, value: 1, to: start)!, zone: calendar.timeZone, without: off)
+        let day = try await reader.day(start, calendar.date(byAdding: .day, value: 1, to: start)!, zone: calendar.timeZone, without: off.union(skip))
         guard !day.isEmpty else { return false }
         let data = try await Task.detached { try day.encoded() }.value
-        try folder.write(data, to: "Metrics/\(Stamp.day(start, calendar.timeZone)).json")
+        try write(data, "Metrics/\(Stamp.day(start, calendar.timeZone)).json", folder)
         return true
     }
 
@@ -224,13 +313,21 @@ final class Exporter {
         guard !ledger.historyDone else { return }
         let zone = TimeZone.current, calendar = Calendar.current
         if ledger.historyFirst == nil {
-            guard let first = try await reader.firstDate() else { return }
+            ledger.spans = try await reader.spans()
+            guard let first = (ledger.spans.values.compactMap(\.first) + [try await reader.firstWorkout()].compactMap { $0 }).min() else { return }
             ledger.historyFirst = Stamp.day(first, zone)
             ledger.historyNext = Stamp.day(calendar.date(byAdding: .day, value: -1, to: .now)!, zone)
         }
         while let next = ledger.historyNext, let first = ledger.historyFirst, next >= first, let date = Self.date(next) {
             phase = .history(next)
-            if try await exportDay(date, folder) { ledger.days += 1 }
+            let midnight = calendar.startOfDay(for: date)
+            let skip = ledger.spans.isEmpty ? [] : Set(HealthReader.names.filter { name in
+                // A day of margin: a night starts the day before.
+                guard let span = ledger.spans[name] else { return true }
+                return span[0] > midnight.addingTimeInterval(2 * 86400) || span[1] < midnight.addingTimeInterval(-86400)
+            })
+            if try await exportDay(date, folder, skip: skip) { ledger.days += 1 }
+            if ledger.onPhone.count > 200 { try freePhone(folder) }
             ledger.historyNext = Stamp.day(calendar.date(byAdding: .day, value: -1, to: date)!, zone)
             try save()
         }

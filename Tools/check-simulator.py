@@ -25,6 +25,8 @@ def check(what, got, want, near=0.0):
     bad += not ok
 
 
+if (folder / "undetermined").exists():
+    print("measures without an answer to the permission:", (folder / "undetermined").read_text() or "none")
 check("the run ended", (folder / "done").read_text(), "done")
 files = sorted((folder / "Workouts").glob("*.fit"))
 check("workouts", [f.name[18:].rsplit("-", 1)[0] for f in files], ["Running", "Swimming", "Strength Training"])
@@ -48,8 +50,8 @@ check("run has a route", sum("position_lat" in r for r in run["record"]) > 1790,
 check("run laps", [round(x["total_distance"], -1) for x in run["lap"]], [1000] * 5 + [400])
 
 swim = data["Swimming"]
-check("swim lengths", [x["length_type"] for x in swim["length"]], ["active", "active", "idle", "active", "active"])
-check("swim strokes", [x.get("total_strokes") for x in swim["length"]], [20, 20, None, 20, 20])
+check("swim lengths", [x["length_type"] for x in swim["length"]], ["active", "active", "idle", "active", "active", "idle"])
+check("swim strokes", [x.get("total_strokes") for x in swim["length"]], [20, 20, None, 20, 20, None])
 check("swim style", swim["length"][0]["swim_stroke"], "freestyle")
 check("swim pool", swim["session"][0]["pool_length"], 50.0, 0.01)
 check("strap heart", data["Strength Training"]["session"][0]["avg_heart_rate"], 110)

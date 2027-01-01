@@ -24,7 +24,7 @@ struct Folder: Sendable {
     /// than write somewhere the person does not look.
     static func open() throws -> Folder {
         guard let bookmark = UserDefaults.standard.data(forKey: key) else {
-            return Folder(root: URL.documentsDirectory, scoped: false)
+            return own
         }
         var stale = false
         let url = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
@@ -35,21 +35,32 @@ struct Folder: Sendable {
 
     func close() { if scoped { root.stopAccessingSecurityScopedResource() } }
 
-    /// Writes only when the bytes are new. Returns true when it wrote.
-    @discardableResult
-    func write(_ data: Data, to path: String) throws -> Bool {
+    /// The app's own folder, where the files wait until the person chooses one.
+    static let own = Folder(root: URL.documentsDirectory, scoped: false)
+    var isOwn: Bool { !scoped }
+
+    /// It never reads the old file: one that is only in iCloud would be downloaded for nothing.
+    func write(_ data: Data, to path: String) throws {
         let url = root.appending(path: path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        var problem: NSError?, failure: Error?, wrote = false
+        var problem: NSError?, failure: Error?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &problem) { url in
-            do {
-                if let old = try? Data(contentsOf: url), old == data { return }
-                try data.write(to: url, options: .atomic)
-                wrote = true
-            } catch { failure = error }
+            do { try data.write(to: url, options: .atomic) } catch { failure = error }
         }
         if let error = failure ?? problem { throw error }
-        return wrote
+    }
+
+    enum Copy { case elsewhere, uploading, freed }
+
+    /// Removes the copy on the phone of a file that iCloud has. The file itself stays in iCloud.
+    func free(_ path: String) -> Copy {
+        var url = root.appending(path: path)
+        url.removeAllCachedResourceValues()
+        guard let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey, .ubiquitousItemDownloadingStatusKey]),
+              values.isUbiquitousItem == true else { return .elsewhere }
+        if values.ubiquitousItemDownloadingStatus == .notDownloaded { return .freed }
+        guard values.ubiquitousItemIsUploaded == true else { return .uploading }
+        return (try? FileManager.default.evictUbiquitousItem(at: url)) == nil ? .uploading : .freed
     }
 
     func remove(_ path: String) throws {

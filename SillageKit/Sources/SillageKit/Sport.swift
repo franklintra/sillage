@@ -16,14 +16,14 @@ public struct Sport: Sendable, Equatable {
     var autoLap: Double? { isOnFoot ? 1000 : (sport == 2 ? 5000 : nil) }
 
     /// `activity` is the raw value of `HKWorkoutActivityType`.
-    public init(activity: Int, indoor: Bool = false, openWater: Bool = false) {
+    public init(activity: Int, indoor: Bool = false, openWater: Bool = false, pool: Bool = false) {
         switch activity {
         case 37: self = indoor ? Sport(1, 1, "Indoor Running") : Sport(1, 0, "Running")
         case 52: self = indoor ? Sport(11, 27, "Indoor Walking") : Sport(11, 0, "Walking")
         case 24: self = Sport(17, 0, "Hiking")
         case 13: self = indoor ? Sport(2, 6, "Indoor Cycling") : Sport(2, 0, "Cycling")
         case 74: self = Sport(2, 12, "Hand Cycling")
-        case 46: self = openWater ? Sport(5, 18, "Open Water Swimming") : Sport(5, 17, "Swimming")
+        case 46: self = openWater ? Sport(5, 18, "Open Water Swimming") : Sport(5, pool ? 17 : 0, "Swimming")
         case 48: self = Sport(8, 0, "Tennis")
         case 79: self = Sport(64, 84, "Pickleball")
         case 43: self = Sport(64, 94, "Squash")

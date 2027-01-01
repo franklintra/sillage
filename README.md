@@ -1,6 +1,6 @@
 # Sillage
 
-Sillage is an iPhone app that writes your Apple Health data as files, in a folder you choose. Each workout becomes a FIT file, and each day of measures becomes a JSON file. New data follows on its own.
+Sillage is an iPhone app that writes your Apple Health data as files, in a folder you choose. Each workout becomes a FIT file, and each day of measures becomes a JSON file. New data follows on its own, also when the app is closed. In iCloud Drive, the files do not stay on the phone.
 
 It is free and open source. It has no server, no account and no analytics, and it makes no network call.
 
@@ -38,6 +38,10 @@ Sillage is not on the App Store. You build it yourself. You need a Mac with Xcod
 5. In the app, allow Apple Health, then tap **Folder** and choose a folder.
 
 The first export reads your whole history. Keep the app open, or let it go on while the iPhone charges.
+
+## In the background
+
+Apple Health wakes the app when a workout is saved, and about once an hour for sleep, steps and the like. If the iPhone is locked at that moment, Apple Health is closed: the app tries again later, and at the latest when you open it. Do not swipe the app away in the app switcher, because iOS then stops waking it.
 
 ## Tests
 
