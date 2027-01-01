@@ -184,44 +184,59 @@ final class Exporter {
         UIApplication.shared.endBackgroundTask(extra)
     }
 
-    private func write(_ data: Data, _ path: String, _ folder: Folder) throws {
+    // Every access to the folder leaves the main thread: iCloud can take seconds to answer, and iOS
+    // ends an app that does not react.
+
+    private func write(_ data: Data, _ path: String, _ folder: Folder) async throws {
         let digest = SHA256.hash(data: data).prefix(12).map { String($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
         guard ledger.written[path] != digest else { return }
-        try folder.write(data, to: path)
+        try await Task.detached { try folder.write(data, to: path) }.value
         ledger.written[path] = digest
         if !folder.isOwn { ledger.onPhone.insert(path) }
     }
 
     /// Into the chosen folder, what was written before there was one. The app keeps nothing.
-    private func moveOut(_ folder: Folder) throws {
+    private func moveOut(_ folder: Folder) async throws {
         guard !folder.isOwn else { return }
         for old in [Folder.own, Folder.former] {
             for part in ["Workouts", "Metrics"] {
                 let place = old.root.appending(path: part)
                 guard let names = try? FileManager.default.contentsOfDirectory(atPath: place.path) else { continue }
-                for name in names where name.hasSuffix(".fit") || name.hasSuffix(".json") {
+                for some in Self.batches(names.filter { $0.hasSuffix(".fit") || $0.hasSuffix(".json") }) {
                     try Task.checkCancellation()
-                    let path = part + "/" + name
-                    try folder.write(try Data(contentsOf: old.root.appending(path: path)), to: path)
-                    ledger.onPhone.insert(path)
-                    try old.remove(path)
+                    let paths = some.map { part + "/" + $0 }
+                    try await Task.detached {
+                        for path in paths {
+                            try folder.write(try Data(contentsOf: old.root.appending(path: path)), to: path)
+                            try old.remove(path)
+                        }
+                    }.value
+                    ledger.onPhone.formUnion(paths)
+                    try save()
                 }
                 // rmdir refuses a folder that still holds something.
                 rmdir(place.path)
             }
         }
-        try save()
     }
 
     /// Leaves in iCloud only what iCloud has.
-    private func freePhone(_ folder: Folder) throws {
-        for path in ledger.onPhone.sorted() where folder.free(path) != .uploading { ledger.onPhone.remove(path) }
-        try save()
+    private func freePhone(_ folder: Folder) async throws {
+        for paths in Self.batches(ledger.onPhone.sorted()) {
+            try Task.checkCancellation()
+            let gone = await Task.detached { paths.filter { folder.free($0) != .uploading } }.value
+            ledger.onPhone.subtract(gone)
+            if !gone.isEmpty { try save() }
+        }
+    }
+
+    private static func batches(_ all: [String]) -> [[String]] {
+        stride(from: 0, to: all.count, by: 40).map { Array(all[$0..<min($0 + 40, all.count)]) }
     }
 
     private func run(history: Bool) async {
         do {
-            let folder = try Folder.open()
+            let folder = try await Task.detached { try Folder.open() }.value
             defer { folder.close() }
             problem = nil
             if ledger.format != Ledger.currentFormat {
@@ -229,14 +244,14 @@ final class Exporter {
                 (ledger.lastDeepRun, ledger.format) = (nil, Ledger.currentFormat)
                 try save()
             }
-            try moveOut(folder)
+            try await moveOut(folder)
             try await exportWorkouts(folder)
             try await exportRecentDays(folder)
             ledger.lastRun = .now
-            try freePhone(folder)
+            try await freePhone(folder)
             if history {
                 try await exportHistory(folder)
-                try freePhone(folder)
+                try await freePhone(folder)
             }
         } catch is CancellationError {
         } catch Folder.Problem.gone {
@@ -263,7 +278,7 @@ final class Exporter {
             // Only what HealthKit says was deleted: an empty answer can also mean "no permission".
             for gone in result.deletedObjects {
                 if let path = ledger.files.removeValue(forKey: gone.uuid) {
-                    try folder.remove(path)
+                    try await Task.detached { try folder.remove(path) }.value
                     ledger.written[path] = nil
                     ledger.onPhone.remove(path)
                 }
@@ -291,7 +306,7 @@ final class Exporter {
         if ledger.files[hk.uuid] == nil, ledger.files.values.contains(path) {
             path = String(path.dropLast(4)) + " (\(hk.uuid.uuidString.prefix(4))).fit"
         }
-        try write(data, path, folder)
+        try await write(data, path, folder)
         ledger.files[hk.uuid] = path
         let settled = hk.endDate.addingTimeInterval(Self.settling)
         ledger.unsettled[hk.uuid] = settled > .now ? settled : nil
@@ -313,7 +328,7 @@ final class Exporter {
         let day = try await reader.day(start, calendar.date(byAdding: .day, value: 1, to: start)!, zone: calendar.timeZone, without: off.union(skip))
         guard !day.isEmpty else { return false }
         let data = try await Task.detached { try day.encoded() }.value
-        try write(data, "Metrics/\(Stamp.day(start, calendar.timeZone)).json", folder)
+        try await write(data, "Metrics/\(Stamp.day(start, calendar.timeZone)).json", folder)
         return true
     }
 
@@ -336,7 +351,7 @@ final class Exporter {
                 return span[0] > midnight.addingTimeInterval(2 * 86400) || span[1] < midnight.addingTimeInterval(-86400)
             })
             if try await exportDay(date, folder, skip: skip) { ledger.days += 1 }
-            if ledger.onPhone.count > 200 { try freePhone(folder) }
+            if ledger.days.isMultiple(of: 200) { try await freePhone(folder) }
             ledger.historyNext = Stamp.day(calendar.date(byAdding: .day, value: -1, to: date)!, zone)
             try save()
         }

@@ -3,34 +3,36 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow"]
 # ///
-"""Draws the app icon: the wake of a boat, seen from above."""
+"""Draws the app icon: a heartbeat that leaves a wake."""
+import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 N, S = 1024, 3
-im = Image.new("RGB", (1, N * S))
-for y in range(N * S):
-    t = y / (N * S)
-    im.putpixel((0, y), tuple(round(a + (b - a) * t) for a, b in zip((8, 46, 74), (14, 118, 146))))
-im = im.resize((N * S, N * S))
+TOP, BOTTOM = (0x0E, 0x9C, 0x9C), (0x08, 0x3F, 0x6B)
+
+
+def mix(a, b, t):
+    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def beat(t):
+    bump = math.exp(-(((t - 0.47) / 0.15) ** 2))
+    return 120 + 745 * t, 600 - 330 * bump * math.sin((t - 0.47) * 2 * math.pi * 2.3 + math.pi / 2) - 70 * t
+
+
+# The gradient runs down and a little to the right.
+small = Image.new("RGB", (256, 256))
+for y in range(256):
+    for x in range(256):
+        small.putpixel((x, y), mix(TOP, BOTTOM, min(1, max(0, (x / 255 * 0.5 + y / 255) / 1.25))))
+im = small.resize((N * S, N * S), Image.BICUBIC)
 draw = ImageDraw.Draw(im)
-
-
-def curve(spread, top, width, colour):
-    for side in (-1, 1):
-        points = []
-        for i in range(400):
-            t = i / 399
-            points.append(((512 + side * spread * t**1.5) * S, (top + (1000 - top) * t) * S))
-        for i, (x, y) in enumerate(points):
-            r = width * S * (0.35 + 0.65 * i / 399) / 2
-            draw.ellipse((x - r, y - r, x + r, y + r), fill=colour)
-
-
-curve(400, 300, 46, (72, 170, 194))
-curve(235, 330, 46, (140, 212, 226))
-curve(85, 360, 46, (226, 246, 249))
-x, y = 512 * S, 235 * S
-draw.polygon([(x, y - 120 * S), (x + 62 * S, y + 30 * S), (x + 44 * S, y + 105 * S), (x - 44 * S, y + 105 * S), (x - 62 * S, y + 30 * S)], fill=(255, 255, 255))
+for i in range(3001):
+    t = i / 3000
+    (x, y), r = beat(t), 7 + 37 * t**0.8
+    draw.ellipse([(x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S], fill=mix((0x37, 0xC8, 0xB8), (255, 255, 255), min(1, t * 1.25)))
+x, y = beat(1)
+draw.ellipse([(x - 74) * S, (y - 74) * S, (x + 74) * S, (y + 74) * S], fill=(255, 255, 255))
 im.resize((N, N), Image.LANCZOS).save(Path(__file__).resolve().parent.parent / "App/Assets.xcassets/AppIcon.appiconset/AppIcon.png")
