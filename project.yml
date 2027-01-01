@@ -22,9 +22,10 @@ targets:
   Sillage:
     type: application
     platform: iOS
-    sources: [App]
+    sources: [App, Shared]
     dependencies:
       - package: SillageKit
+      - target: SillageWidgets
       - sdk: HealthKit.framework
     settings:
       base:
@@ -53,6 +54,32 @@ targets:
         NSHealthUpdateUsageDescription: Only the test version writes made-up data, to check the export.
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [$(APP_BUNDLE_ID).refresh, $(APP_BUNDLE_ID).history]
+  SillageWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    dependencies:
+      - package: SillageKit
+      - sdk: HealthKit.framework
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).widgets
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Entitlements/Widgets.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Sillage
+        # The same as the app: iOS refuses an extension of another version.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, fr]
+        NSHealthShareUsageDescription: The widgets of Sillage read your measures and workouts to show them. They send nothing anywhere.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   SillageUITests:
     type: bundle.ui-testing
     platform: iOS
