@@ -13,7 +13,7 @@ struct SillageApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HomeView()
+            RootView()
                 .environment(exporter)
                 #if DEBUG
                 .task { await Seed.runIfAsked() }

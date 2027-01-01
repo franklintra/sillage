@@ -51,6 +51,16 @@
         }
       }
     },
+    "Export": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter"
+          }
+        }
+      }
+    },
     "Folder": {
       "localizations": {
         "fr": {
@@ -101,6 +111,16 @@
         }
       }
     },
+    "Overview": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu"
+          }
+        }
+      }
+    },
     "Past days": {
       "localizations": {
         "fr": {
@@ -127,6 +147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sillage lit Apple Santé et écrit chaque séance et chaque jour dans le dossier de ton choix. Les nouvelles données suivent toutes seules."
+          }
+        }
+      }
+    },
+    "Sync": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchro"
           }
         }
       }
