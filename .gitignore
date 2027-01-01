@@ -1,0 +1,11 @@
+.DS_Store
+*.xcodeproj
+build/
+.build/
+.swiftpm/
+DerivedData/
+Config/Local.xcconfig
+*.mobileprovision
+App/Info.plist
+UITests/Info.plist
+.claude/worktrees/
