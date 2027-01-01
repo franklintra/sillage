@@ -11,13 +11,13 @@ public struct WorkoutFile {
     static let shortestRest: TimeInterval = 10
 
     private let workout: Workout
-    private let sport: Sport
-    private let distance: RunningTotal
-    private let steps: RunningTotal
-    private let strokes: RunningTotal
+    let sport: Sport
+    let distance: RunningTotal
+    let steps: RunningTotal
+    let strokes: RunningTotal
     private let pauses: [Workout.Span]
 
-    private struct Second {
+    struct Second {
         var time: Date
         var heartRate, cadence, power, speed, altitude, distance: Double?
         var stride, contact, oscillation: Double?
@@ -68,7 +68,7 @@ public struct WorkoutFile {
 
     // MARK: - Streams
 
-    private func seconds() -> [Second] {
+    func seconds() -> [Second] {
         let first = workout.start.timeIntervalSince1970.rounded(.down)
         let count = Int(workout.end.timeIntervalSince1970.rounded(.down) - first)
         guard count >= 0, count < 7 * 86400 else { return [] }
@@ -115,7 +115,7 @@ public struct WorkoutFile {
     }
 
     /// Amount per second of each reading that covers a time.
-    private static func rates(_ readings: [Reading]) -> [Reading] {
+    static func rates(_ readings: [Reading]) -> [Reading] {
         readings.compactMap { reading in
             let length = reading.end.timeIntervalSince(reading.start)
             return length > 0 ? Reading(reading.start, reading.end, reading.value / length) : nil
@@ -174,7 +174,7 @@ public struct WorkoutFile {
     }
 
     /// Time of a span without its pauses.
-    private func moving(_ span: Workout.Span) -> TimeInterval {
+    func moving(_ span: Workout.Span) -> TimeInterval {
         pauses.reduce(span.duration) { time, pause in
             time - max(0, min(pause.end, span.end).timeIntervalSince(max(pause.start, span.start)))
         }
@@ -354,13 +354,13 @@ public struct WorkoutFile {
     }
 
     /// On foot and in the water, the strides or strokes over the time: the seconds without any count too.
-    private func cadence(_ stats: Totals, _ span: Workout.Span, _ time: TimeInterval) -> Double? {
+    func cadence(_ stats: Totals, _ span: Workout.Span, _ time: TimeInterval) -> Double? {
         if sport.isSwimming { return strokes.isEmpty || time <= 0 ? nil : strokes.amount(span) / time * 60 }
         guard sport.isOnFoot else { return stats.cadence.average }
         return steps.isEmpty || time <= 0 ? nil : steps.amount(span) / 2 / time * 60
     }
 
-    private struct Totals {
+    struct Totals {
         var heart = Statistics(), cadence = Statistics(), power = Statistics(), speed = Statistics()
         var stride = Statistics(), contact = Statistics(), oscillation = Statistics()
 
@@ -382,7 +382,7 @@ public struct WorkoutFile {
         }
     }
 
-    private static func slice(_ seconds: [Second], _ span: Workout.Span) -> [Second] {
+    static func slice(_ seconds: [Second], _ span: Workout.Span) -> [Second] {
         seconds.filter { $0.time >= span.start.addingTimeInterval(-0.5) && $0.time < span.end }
     }
 
