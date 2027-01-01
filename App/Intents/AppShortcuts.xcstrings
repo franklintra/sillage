@@ -1,0 +1,72 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Sync ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Sync ${applicationName}",
+              "Sync my health data with ${applicationName}"
+            ]
+          }
+        },
+        "fr": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Synchronise ${applicationName}",
+              "Synchronise mes données de santé avec ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Export my health data with ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Export my health data with ${applicationName}",
+              "Make a health report with ${applicationName}"
+            ]
+          }
+        },
+        "fr": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Exporte mes données de santé avec ${applicationName}",
+              "Fais un rapport de santé avec ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Export my last workout with ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Export my last workout with ${applicationName}",
+              "Export the last workout with ${applicationName}"
+            ]
+          }
+        },
+        "fr": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Exporte ma dernière séance avec ${applicationName}",
+              "Exporte la dernière séance avec ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
