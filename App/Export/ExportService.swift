@@ -1,9 +1,11 @@
 import Foundation
+import HealthKit
 import SillageKit
 
 /// What an export holds. Saved as a preset, and used by the Shortcuts actions.
 struct ExportRequest: Codable, Hashable, Sendable {
     var format = ExportFormat.pdf
+    /// `.distantPast`: from the first reading.
     var from: Date
     var to: Date
     var grain = Grain.day
@@ -14,7 +16,101 @@ struct ExportRequest: Codable, Hashable, Sendable {
     var workouts: [UUID]?
 }
 
+enum ExportProblem: Error, Equatable, LocalizedError {
+    /// Nothing in the period, or no permission: HealthKit does not tell them apart.
+    case nothing
+    case locked
+
+    var errorDescription: String? {
+        switch self {
+        case .nothing: String(localized: "Apple Health has nothing for this choice. Try a longer period or other measures, and check the permissions in the Health app.")
+        case .locked: String(localized: "Apple Health is closed while the iPhone is locked. Unlock it and try again.")
+        }
+    }
+
+    static func message(_ error: Error) -> String {
+        if let error = error as? HKError, error.code == .errorDatabaseInaccessible { return message(ExportProblem.locked) }
+        return error.localizedDescription
+    }
+}
+
 enum ExportService {
     /// Reads Apple Health and writes the files in a temporary folder of their own. `progress` goes from 0 to 1.
-    static func run(_ request: ExportRequest, reader: HealthReader, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> [URL] { [] }
+    static func run(_ request: ExportRequest, reader: HealthReader, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> [URL] {
+        progress(0)
+        let wantsWorkouts = request.includesWorkouts || request.workouts != nil || request.format.isPerWorkout
+        let summaries = wantsWorkouts ? try await summaries(request, reader).sorted { $0.start < $1.start } : []
+        let measures = request.format.isPerWorkout ? [] : MeasureNames.sorted(Set(request.measures))
+
+        var request = request
+        request.to = min(request.to, max(.now, summaries.last?.end ?? .now))
+        // For chosen workouts, the period is theirs.
+        if request.workouts != nil, measures.isEmpty, request.from == .distantPast, let last = summaries.map(\.end).max() { request.to = last }
+        if request.from == .distantPast { request.from = try await first(measures, summaries, reader) ?? request.to }
+
+        let folder = try newFolder()
+        do {
+            let job = ExportJob(request: request, measures: measures, summaries: summaries, reader: reader, folder: folder, progress: progress)
+            let files = try await job.run()
+            guard !files.isEmpty else { throw ExportProblem.nothing }
+            progress(1)
+            return files
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    /// One archive next to the files. iOS makes it: a coordinated reading "for uploading" turns a folder into a .zip.
+    static func zip(_ files: [URL], name: String) async throws -> URL {
+        let files = files, manager = FileManager.default
+        let folder = try newFolder(), content = folder.appending(path: name)
+        try manager.createDirectory(at: content, withIntermediateDirectories: true)
+        for file in files {
+            try Task.checkCancellation()
+            try manager.linkItem(at: file, to: content.appending(path: file.lastPathComponent))
+        }
+        let archive = folder.appending(path: name + ".zip")
+        var problem: NSError?, failure: Error?
+        NSFileCoordinator().coordinate(readingItemAt: content, options: .forUploading, error: &problem) { made in
+            do { try manager.copyItem(at: made, to: archive) } catch { failure = error }
+        }
+        if let error = failure ?? problem { throw error }
+        try manager.removeItem(at: content)
+        return archive
+    }
+
+    private static func summaries(_ request: ExportRequest, _ reader: HealthReader) async throws -> [WorkoutSummary] {
+        let chosen = request.workouts.map(Set.init)
+        if let chosen, chosen.count <= 5 {
+            // Around each one: the list of every workout takes seconds.
+            var found: [WorkoutSummary] = []
+            for id in chosen {
+                guard let workout = try await reader.workout(id: id) else { continue }
+                found += try await reader.summaries(from: workout.start, to: workout.end.addingTimeInterval(1)).filter { $0.id == id }
+            }
+            return found
+        }
+        let all = try await reader.summaries(from: request.from == .distantPast ? nil : request.from, to: request.to)
+        return chosen.map { chosen in all.filter { chosen.contains($0.id) } } ?? all
+    }
+
+    private static func first(_ measures: [String], _ summaries: [WorkoutSummary], _ reader: HealthReader) async throws -> Date? {
+        let spans = measures.isEmpty ? [:] : try await reader.spans()
+        return (measures.compactMap { spans[$0]?.first } + [summaries.first?.start].compactMap { $0 }).min()
+            .map { Calendar.current.startOfDay(for: $0) }
+    }
+
+    /// Health data does not stay behind: each run removes the files of the others. Those of the last hour stay,
+    /// because a shortcut or the share sheet may still read them.
+    private static func newFolder() throws -> URL {
+        let root = URL.temporaryDirectory.appending(path: "Exports"), manager = FileManager.default
+        for old in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            let changed = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if changed < .now.addingTimeInterval(-3600) { try? manager.removeItem(at: old) }
+        }
+        let folder = root.appending(path: UUID().uuidString)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
 }
