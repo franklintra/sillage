@@ -15,7 +15,10 @@ struct ExportedFiles: Identifiable {
 @MainActor @Observable
 final class ExportRunner {
     private(set) var progress: Double?
-    var ready: ExportedFiles?
+    /// nil again when the person closes them.
+    var ready: ExportedFiles? {
+        didSet { if let old = oldValue, old.id != ready?.id { ExportService.discard(old.urls) } }
+    }
     var problem: String?
     private var task: Task<Void, Never>?
 

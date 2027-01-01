@@ -118,40 +118,13 @@ struct HealthReader: Sendable {
         let type = HKQuantityType(identifier)
         let tied = try await ifAllowed([]) { try await series(type, unit, HKQuery.predicateForObjects(from: workout)) }
         guard tied.isEmpty, orSameSource else { return tied }
-        return try await ifAllowed([]) { try await series(type, unit, Self.sameSource(workout)) }
-    }
-
-    /// What the app of a workout wrote while it lasted.
-    static func sameSource(_ workout: HKWorkout) -> NSPredicate {
-        NSCompoundPredicate(andPredicateWithSubpredicates: [
-            HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate),
-            HKQuery.predicateForObjects(from: workout.sourceRevision.source),
-        ])
+        return try await ifAllowed([]) { try await series(type, unit, WorkoutHeart.sameSource(workout)) }
     }
 
     /// A type that the person was never asked about (iOS can add some) has no data yet. It must not stop the rest.
     func ifAllowed<T>(_ empty: T, _ read: () async throws -> T) async throws -> T {
         do { return try await read() }
         catch let error as HKError where [.errorAuthorizationNotDetermined, .errorNoData].contains(error.code) { return empty }
-    }
-
-    /// The answers in the order of `items`. A few at a time: HealthKit answers a hundred queries at once more slowly than in turn.
-    static func inTurn<In: Sendable, Out: Sendable>(_ items: [In], _ read: @escaping @Sendable (In) async throws -> Out) async throws -> [Out] {
-        try await withThrowingTaskGroup(of: (Int, Out).self) { group in
-            var answers: [Int: Out] = [:], next = 0
-            func start() {
-                guard next < items.count else { return }
-                let (index, item) = (next, items[next])
-                group.addTask { (index, try await read(item)) }
-                next += 1
-            }
-            for _ in 0..<8 { start() }
-            for try await (index, answer) in group {
-                answers[index] = answer
-                start()
-            }
-            return items.indices.compactMap { answers[$0] }
-        }
     }
 
     /// Every value, also those that HealthKit packs many to a sample.
@@ -218,7 +191,7 @@ struct HealthReader: Sendable {
         for (kind, type) in Self.events where !off.contains(kind.name) {
             work.append { .init(name: kind.name, units: kind.dayUnit, data: try await ifAllowed([]) { try await self.events(kind, type, start, end, zone) }) }
         }
-        return DayFile(try await Self.inTurn(work) { try await $0() })
+        return DayFile(try await inTurn(work) { try await $0() })
     }
 
     /// Amounts by the minute. HealthKit's own sum: an iPhone and a Watch that count the same steps count once.
@@ -329,10 +302,11 @@ struct HealthReader: Sendable {
 
     static var names: [String] { quantities.map(\.metric.name) + events.map(\.kind.name) }
 
-    /// The first and last reading of each measure. One that is absent has no data, or no permission.
-    func spans() async throws -> [String: [Date]] {
+    /// The first and last reading of each measure, or only of those in `names`. One that is absent has no data, or no permission.
+    func spans(of names: Set<String>? = nil) async throws -> [String: [Date]] {
         var spans: [String: [Date]] = [:]
-        for (name, type) in Self.quantities.map({ ($0.metric.name, $0.type as HKSampleType) }) + Self.events.map({ ($0.kind.name, $0.type) }) {
+        for (name, type) in Self.quantities.map({ ($0.metric.name, $0.type as HKSampleType) }) + Self.events.map({ ($0.kind.name, $0.type) })
+        where names?.contains(name) ?? true {
             if let first = try await edge(type, .forward), let last = try await edge(type, .reverse) { spans[name] = [first, last] }
         }
         return spans

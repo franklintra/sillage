@@ -38,13 +38,58 @@ private func s(_ a: Date, _ b: Date, _ stage: String, _ source: String = "Watch"
     let long = StepCalendar(grain: .hour, calendar: cal).hours([DateInterval(start: at(25, 0, month: 10), end: at(26, 0, month: 10))])
     #expect(long.count == 25 && long.allSatisfy { $0.value == 1 })
     #expect(StepCalendar(grain: .day, calendar: cal).hours([DateInterval(start: at(25, 0, month: 10), end: at(26, 0, month: 10))]).map(\.value) == [25])
-    let mean = StepCalendar(grain: .day, calendar: cal).averages([(at(1, 1), -0.5), (at(1, 2), 1)])
-    #expect(mean.count == 1 && mean[0].value == 0.25 && mean[0].low == -0.5 && mean[0].high == 1)
+    let mean = StepCalendar(grain: .day, calendar: cal).averages([(at(1, 1), -0.5, ["sad", "work"]), (at(1, 2), 1, ["work"])])
+    #expect(mean.count == 1 && mean[0].value == 0.25 && mean[0].low == -0.5 && mean[0].high == 1 && mean[0].text == "work, sad")
+}
+
+@Test func stagesAddUpToTheNight() {
+    let nights = SleepTime.nights([s(at(1, 23), at(2, 1), "core"), s(at(2, 1), at(2, 2), "deep"), s(at(2, 2), at(2, 2.5), "awake"), s(at(2, 2.5), at(2, 6.5), "rem")])
+    func hours(_ grain: Grain, _ from: Date, _ to: Date) -> [String: Double] {
+        StepCalendar(grain: grain, calendar: cal).sleep(nights, from: from, to: to).reduce(into: [:]) { $0[$1.text ?? "all", default: 0] += $1.value }
+    }
+    #expect(hours(.day, at(2, 0), at(3, 0)) == ["all": 7, "core": 2, "deep": 1, "rem": 4, "awake": 0.5])
+    #expect(hours(.day, at(1, 0), at(2, 0)).isEmpty)
+    // In hours, only what lies in the period.
+    #expect(hours(.hour, at(2, 0), at(3, 0)) == ["all": 6, "core": 1, "deep": 1, "rem": 4, "awake": 0.5])
+}
+
+@Test func entriesKeepTheirLevel() {
+    let moment = DateInterval(start: at(1, 9), duration: 0), steps = StepCalendar(grain: .day, calendar: cal)
+    let points = steps.counts([(moment, ["severe"]), (DateInterval(start: at(1, 22), end: at(3, 0)), ["mild"]), (moment, [])])
+    #expect(points.map(\.text) == [nil, "mild", "severe", nil, "mild"])
+    // One moment is one entry and not 0 hours; the one that ends at midnight is not in the next day.
+    #expect(points.map(\.value) == [3, 1, 1, 1, 1] && points.last?.start == at(2, 0))
+    #expect(StepCalendar(grain: .minute, calendar: cal).counts([(DateInterval(start: at(1, 0), duration: 180), [])]).count == 3)
+}
+
+@Test func stepsOfAPeriodThatIsOver() {
+    func count(_ grain: Grain, _ from: Date, _ to: Date) -> Int { StepCalendar(grain: grain, calendar: cal).count(from: from, to: to) }
+    #expect(count(.day, at(1, 0), at(1, 0, month: 7)) == 30 && count(.month, at(1, 0), at(1, 0, month: 7)) == 1)
+    #expect(count(.day, at(1, 0, month: 1), at(1, 0, month: 13)) == 365 && count(.year, at(1, 0, month: 1), at(1, 0, month: 13)) == 1)
+    // One that goes on: today counts.
+    #expect(count(.day, at(1, 0), at(30, 12)) == 30 && count(.month, at(15, 0, month: 5), at(14, 9)) == 2)
+    #expect(count(.week, at(1, 0), at(15, 0)) == 2 && count(.week, at(7, 0), at(9, 0)) == 2)
+    // 24 October to 26 October 2026 has 49 hours.
+    #expect(count(.hour, at(24, 0, month: 10), at(26, 0, month: 10)) == 49 && count(.minute, at(1, 0), at(1, 1)) == 60)
+    #expect(Report(title: "", from: at(1, 0, month: 1), to: at(1, 0, month: 13), timeZone: zone, grain: .day).lastMoment < at(1, 0, month: 13))
+}
+
+@Test func anUpdateOnlyAddsToADay() throws {
+    func series(_ name: String, _ qty: Double) -> DayFile.Series { .init(name: name, units: "count", data: [Entry(date: at(1, 9), qty: qty, source: "iPhone", zone: zone)]) }
+    let old = try DayFile([series("step_count", 0.1 + 0.2), series("heart_rate", 60)]).encoded()
+    let read = try JSONDecoder().decode(DayFile.self, from: old)
+    // Read and written again, a file keeps its bytes.
+    #expect(try read.encoded() == old && read.adding(DayFile([])).encoded() == old)
+    let new = read.adding(DayFile([series("menstrual_flow", 1), series("heart_rate", 99)]))
+    #expect(new.data.metrics.map(\.name) == ["heart_rate", "menstrual_flow", "step_count"] && new.data.metrics[0].data[0].qty == 60)
 }
 
 @Test func wordsAndBytes() throws {
     func kind(_ n: String) -> EventKind { EventKind.all.first { $0.name == n }! }
     #expect(kind("headache").text(4) == "severe" && kind("headache").isAbsence(1) && !kind("headache").isAbsence(0))
+    // The value 1 is an absence for a symptom, and an entry for the cycle.
+    for name in ["menstrual_flow", "contraceptive", "cervical_mucus_quality", "ovulation_test_result", "pregnancy_test_result"] { #expect(!kind(name).isAbsence(1)) }
+    #expect(!kind("headphone_audio_exposure_event").isAbsence(1) && kind("headache").isCounted && !kind("mindful_minutes").isCounted && !kind("state_of_mind").isCounted)
     #expect(kind("menstrual_flow").isAbsence(5) && kind("menstrual_flow").text(0) == nil && !kind("mindful_minutes").isAbsence(0))
     #expect(kind("apple_stand_hour").isAbsence(1) && kind("sleep_analysis").text(5) == "rem")
     #expect(MindWord.label(1) == "amazed" && MindWord.label(38) == "satisfied" && MindWord.label(39) == "39")

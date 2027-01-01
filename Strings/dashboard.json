@@ -84,5 +84,7 @@
   "Start time": "Début",
   "Maximum heart rate": "Fréquence cardiaque maximale",
   "Your heart rates, for the training load. Left empty, they are the default values of the app.": "Tes fréquences cardiaques, pour la charge d’entraînement. Si tu les laisses vides, ce sont les valeurs par défaut de l’app.",
-  "Your fitness, your fatigue and the form that is left.": "Ta forme de fond, ta fatigue et la fraîcheur qui reste."
+  "Your fitness, your fatigue and the form that is left.": "Ta forme de fond, ta fatigue et la fraîcheur qui reste.",
+  "Entries": "Entrées",
+  "All entries": "Toutes les entrées"
 }

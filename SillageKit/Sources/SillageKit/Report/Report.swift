@@ -11,10 +11,12 @@ public enum Grain: String, CaseIterable, Codable, Sendable, Identifiable {
 public struct MetricPoint: Sendable, Equatable, Codable {
     public var start: Date
     public var end: Date
+    /// `nan` for an event without a number, like an electrocardiogram without a heart rate.
     public var value: Double
     public var low: Double?
     public var high: Double?
-    /// What an event was ("deep", "mild"). Several words are separated by ", ".
+    /// What an event was ("deep", "mild"). Several words are separated by ", ". In a step, a sum without a text counts
+    /// all the events, and those with a text are parts of it.
     public var text: String?
     /// The app or the device. Only raw readings have one.
     public var source: String?
@@ -49,6 +51,9 @@ public struct Report: Sendable {
         (self.title, self.from, self.to, self.timeZone) = (title, from, to, timeZone)
         (self.grain, self.series, self.workouts) = (grain, series, workouts)
     }
+
+    /// A period that is over ends at midnight of the next day. This is still in its last day.
+    public var lastMoment: Date { max(from, to.addingTimeInterval(-1)) }
 }
 
 public enum ExportFormat: String, CaseIterable, Codable, Sendable, Identifiable {

@@ -39,7 +39,6 @@ struct FormSnapshot: Codable, Sendable, Equatable {
 struct WidgetHealth: Sendable {
     let store = HKHealthStore()
     private var calendar: Calendar { .current }
-    private static let perMinute = HKUnit.count().unitDivided(by: .minute())
 
     /// Days to look back: the rarer the readings, the longer.
     private static func days(_ measure: KeyMeasure) -> Int {
@@ -86,7 +85,7 @@ struct WidgetHealth: Sendable {
             .compactMap { $0.sumQuantity()?.doubleValue(for: .meter()) }.max()
         return WorkoutSnapshot(activity: Int(workout.workoutActivityType.rawValue), sport: sport.label, start: workout.startDate, duration: workout.duration, distance: distance,
                                energy: workout.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()),
-                               heartRate: workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: Self.perMinute))
+                               heartRate: try await WorkoutHeart.read([workout], store)[workout.uuid]?.average)
     }
 
     /// nil: the default of the app.
@@ -98,10 +97,10 @@ struct WidgetHealth: Sendable {
         let workouts = try await HKSampleQueryDescriptor(
             predicates: [.workout(HKQuery.predicateForSamples(withStart: start, end: nil, options: .strictStartDate))], sortDescriptors: [SortDescriptor(\.startDate)]
         ).result(for: store)
+        let hearts = try await WorkoutHeart.read(workouts, store)
         let loads = workouts.map { workout in
-            let heart = workout.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?.doubleValue(for: Self.perMinute)
-            return (date: workout.startDate, load: TrainingLoad.trimp(minutes: workout.duration / 60, heartRate: heart, resting: settings.resting,
-                                                                      maximum: settings.maximum, isFemale: settings.isFemale))
+            (date: workout.startDate, load: TrainingLoad.trimp(minutes: workout.duration / 60, heartRate: hearts[workout.uuid]?.average, resting: settings.resting,
+                                                               maximum: settings.maximum, isFemale: settings.isFemale))
         }
         guard loads.contains(where: { $0.load > 0 }), let day = TrainingLoad.days(loads, through: .now, calendar: calendar).last else { return nil }
         return FormSnapshot(date: day.date, fitness: day.fitness, fatigue: day.fatigue, form: day.form)

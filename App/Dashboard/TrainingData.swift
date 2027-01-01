@@ -43,7 +43,8 @@ struct TrainingData: Sendable {
     var hasHeartRate: Bool
 
     static func read(_ reader: HealthReader, heart: HeartSettings, now: Date = .now, calendar: Calendar = .current) async throws -> TrainingData? {
-        let workouts = try await reader.summaries()
+        // The charts go back a year, and a load of the year before weighs nothing in them.
+        let workouts = try await reader.summaries(heartFrom: calendar.date(byAdding: .year, value: -2, to: now) ?? .distantPast)
         guard !workouts.isEmpty else { return nil }
         let loads = workouts.map {
             (date: $0.start, load: TrainingLoad.trimp(minutes: $0.duration / 60, heartRate: $0.heartRate, resting: heart.resting, maximum: heart.maximum, isFemale: heart.isFemale))

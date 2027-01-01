@@ -5,9 +5,11 @@ import SwiftUI
 /// a sheet that belongs to a button of the toolbar never opens.
 struct WorkoutExportMenu: View {
     let id: UUID
+    let hasRoute: Bool
     let runner: ExportRunner
 
-    private static let formats: [ExportFormat] = [.fit, .gpx, .tcx, .csv, .pdf]
+    /// A GPX file holds a route and nothing else.
+    private var formats: [ExportFormat] { [.fit, .gpx, .tcx, .csv, .pdf].filter { hasRoute || $0 != .gpx } }
 
     var body: some View {
         if runner.isRunning {
@@ -15,7 +17,7 @@ struct WorkoutExportMenu: View {
                 .accessibilityLabel("Cancel the export")
         } else {
             Menu("Export", systemImage: "square.and.arrow.up") {
-                ForEach(Self.formats) { format in
+                ForEach(formats) { format in
                     Button { runner.start(request(format), name: format.title) } label: {
                         Label { Text(verbatim: format.title) } icon: { Image(systemName: format.symbol) }
                     }

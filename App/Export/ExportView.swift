@@ -242,6 +242,7 @@ private struct ReadyView: View {
             .ignoresSafeArea()
         }
         .onAppear { asArchive = files.urls.count > 5 }
+        .onDisappear { if let archive { ExportService.discard([archive]) } }
     }
 
     private func go(_ way: Way) {

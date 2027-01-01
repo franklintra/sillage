@@ -87,8 +87,10 @@ final class ExportJob {
         }
         let single = request.workouts?.count == 1 && series.isEmpty ? pages.first : nil
         let report = report(request.from, request.to, series, [])
-        let data = try PDFReport(report: report, workouts: summaries, pages: pages, calendar: calendar).data()
-        let name = single?.fileName ?? "\(report.title) \(Stamp.day(report.from, report.timeZone)) \(Stamp.day(report.to, report.timeZone))"
+        // Each electrocardiogram has a line: a doctor wants the classification and not an average.
+        let recordings = try await reader.series(measures.filter { $0 == EventKind.electrocardiogram.name }, from: request.from, to: request.to, grain: .raw, zone: calendar.timeZone)
+        let data = try PDFReport(report: report, recordings: recordings.flatMap(\.points), workouts: summaries, pages: pages, calendar: calendar).data()
+        let name = single?.fileName ?? "\(report.title) \(Stamp.day(report.from, report.timeZone)) \(Stamp.day(report.lastMoment, report.timeZone))"
         try save([ExportFile(name: name + ".pdf", data: data)])
     }
 

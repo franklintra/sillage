@@ -4,6 +4,8 @@ import UIKit
 /// A report to hand to a doctor or a coach: the key numbers, a block for each measure, the workouts.
 struct PDFReport {
     let report: Report
+    /// Every electrocardiogram of the period.
+    let recordings: [MetricPoint]
     let workouts: [WorkoutSummary]
     /// The workouts that have a page of their own.
     let pages: [WorkoutPage]
@@ -40,6 +42,7 @@ struct PDFReport {
                     if Task.isCancelled { return canvas.pages }
                     if index == 0 { canvas.heading(String(localized: group.title), color: group.ink, room: 30 + block.height) }
                     block.draw(canvas, report, calendar, color: group.ink)
+                    if block.name == EventKind.electrocardiogram.name { list(canvas, recordings) }
                 }
             }
             if !workouts.isEmpty { list(canvas) }
@@ -56,7 +59,7 @@ struct PDFReport {
         var style = Date.IntervalFormatStyle(date: .long, time: .omitted)
         style.timeZone = report.timeZone
         // An end at midnight is the end of the day before.
-        let end = max(report.from, report.to.addingTimeInterval(-1))
+        let end = report.lastMoment
         if calendar.isDate(report.from, inSameDayAs: end) {
             var day = Date.FormatStyle(date: .long, time: .omitted)
             day.timeZone = report.timeZone
@@ -104,6 +107,16 @@ struct PDFReport {
         canvas.y += CGFloat((tiles.count + 3) / 4) * (height + gap) + 4
     }
 
+    private func list(_ canvas: PDFCanvas, _ recordings: [MetricPoint]) {
+        var style = Date.FormatStyle(date: .numeric, time: .shortened)
+        style.timeZone = report.timeZone
+        canvas.table([
+            .init(title: String(localized: "Date"), width: 2.3, align: .left), .init(title: String(localized: "Result"), width: 4, align: .left),
+            .init(title: String(localized: "Average bpm"), width: 1.4),
+        ], recordings.map { [$0.start.formatted(style), EventText.words($0.text ?? ""), PDFText.whole($0.value)] })
+        canvas.y += 14
+    }
+
     // MARK: - Workouts
 
     private func list(_ canvas: PDFCanvas) {
@@ -118,14 +131,15 @@ struct PDFReport {
             })
             canvas.y += 14
         }
-        var style = Date.FormatStyle(date: .numeric, time: .shortened)
-        style.timeZone = report.timeZone
         canvas.table([
             .init(title: String(localized: "Date"), width: 2.3, align: .left), .init(title: String(localized: "Sport"), width: 2.5, align: .left),
             .init(title: String(localized: "Duration"), width: 1.3), .init(title: String(localized: "Distance"), width: 1.4),
             .init(title: String(localized: "Average bpm"), width: 1.4), .init(title: String(localized: "Highest bpm"), width: 1.4), .init(title: "kcal", width: 1),
         ], workouts.map {
-            [$0.start.formatted(style), MeasureNames.translate($0.sport), PDFText.clock($0.duration), PDFText.kilometres($0.distance),
+            // The clock of the place, as on the page of the workout.
+            var style = Date.FormatStyle(date: .numeric, time: .shortened)
+            style.timeZone = $0.timeZone
+            return [$0.start.formatted(style), MeasureNames.translate($0.sport), PDFText.clock($0.duration), PDFText.kilometres($0.distance),
              PDFText.whole($0.heartRate), PDFText.whole($0.maximumHeartRate), PDFText.whole($0.energy)]
         })
     }
@@ -192,18 +206,22 @@ private struct MeasureBlock {
     private let isHours: Bool
     /// A symptom or an alert: when it was there says more than its hours.
     private let isMark: Bool
-    private static let timed: Set = ["sleep_analysis", "apple_stand_hour", "mindful_minutes", "handwashing", "toothbrushing"]
+    /// The levels of a symptom, the stages of the sleep, what a state of mind was: what the numbers leave out.
+    private let note: String?
 
     init(_ series: MetricSeries, report: Report, calendar: Calendar) {
         name = series.name
         title = MeasureNames.title(series.name)
         unit = MeasureNames.unit(series.unit, of: series.name)
         isTotal = series.isSum
-        isHours = series.isSum && EventKind.all.contains { $0.name == series.name }
-        isMark = isHours && !Self.timed.contains(series.name)
+        let kind = EventKind.all.first { $0.name == series.name }
+        isHours = kind?.isTimed == true
+        isMark = kind?.isCounted == true
+        // In a sum, a point with a text is a part of the one without.
+        let all = series.points.filter { !series.isSum || $0.text == nil }
         // Each step is as wide as the calendar says, also the first and the last, which the period cuts.
         var steps: [PDFChart.Point] = [], full: [PDFChart.Point] = []
-        for point in series.points where point.value.isFinite {
+        for point in all where point.value.isFinite {
             let step = calendar.dateInterval(of: report.grain.component, for: point.start) ?? DateInterval(start: point.start, end: max(point.start, point.end))
             steps.append(.init(start: step.start.timeIntervalSinceReferenceDate, end: step.end.timeIntervalSinceReferenceDate,
                                value: point.value, low: point.low, high: point.high))
@@ -212,6 +230,25 @@ private struct MeasureBlock {
         points = steps
         // Today is not over: its steps would count as the lowest day. The same holds for a month cut by the period.
         whole = isTotal && !full.isEmpty ? full : steps
+        note = Self.note(series, kind, Set(whole.map(\.start)))
+    }
+
+    private static func note(_ series: MetricSeries, _ kind: EventKind?, _ whole: Set<Double>) -> String? {
+        guard let kind, !whole.isEmpty else { return nil }
+        var parts: [String] = []
+        if kind == .sleep {
+            // Hours for each night, like the average above.
+            for stage in SleepNight.stages where stage != "asleep" {
+                let hours = series.points.filter { $0.text == stage && whole.contains($0.start.timeIntervalSinceReferenceDate) }.map(\.value).reduce(0, +)
+                if hours > 0 { parts.append("\(String(localized: SleepNight.title(stage))) \(PDFText.hours(hours / Double(whole.count)))") }
+            }
+        } else {
+            // In how many steps each word comes.
+            let words = series.points.flatMap { $0.text?.components(separatedBy: ", ") ?? [] }
+            let counts = Dictionary(words.map { ($0, 1) }, uniquingKeysWith: +).sorted { ($1.value, $0.key) < ($0.value, $1.key) }
+            parts = counts.prefix(8).map { "\(EventText.word($0.key)) (\($0.value.formatted()))" }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// What the first page can show in one number.
@@ -238,15 +275,15 @@ private struct MeasureBlock {
     }
 
     private var hasChart: Bool { isMark || points.count > 1 }
-    var height: CGFloat { isMark ? 66 : hasChart ? 142 : 48 }
+    private var noteHeight: CGFloat { note == nil ? 0 : 13 }
+    var height: CGFloat { (isMark ? 66 : hasChart ? 142 : 48) + noteHeight }
 
     private func values(_ report: Report, _ calendar: Calendar) -> [(String, String)] {
         guard isMark else {
             return [(String(localized: "Average"), text(average)), (String(localized: "Lowest"), text(lowest)),
                     (String(localized: "Highest"), text(highest)), (String(localized: "Trend"), trend)]
         }
-        let unit = report.grain.component
-        let all = (calendar.dateComponents([unit], from: report.from, to: report.to).value(for: unit) ?? 0) + 1
+        let all = StepCalendar(grain: report.grain, calendar: calendar).count(from: report.from, to: report.to)
         let found = points.count.formatted(), total = max(all, points.count).formatted()
         return [(report.grain.steps, String(localized: "\(found) of \(total)"))]
     }
@@ -263,6 +300,7 @@ private struct MeasureBlock {
             canvas.text(value.0, CGRect(x: x, y: canvas.y, width: width - 4, height: 10), size: 7, color: PDFCanvas.Ink.second)
             canvas.text(value.1, CGRect(x: x, y: canvas.y + 9, width: width - 4, height: 14), size: 9.5, weight: .semibold)
         }
+        if let note { canvas.text(note, CGRect(x: canvas.left, y: canvas.y + 26, width: canvas.width, height: 11), size: 8, color: PDFCanvas.Ink.second) }
         if hasChart {
             let from = report.from.timeIntervalSinceReferenceDate, to = max(report.to.timeIntervalSinceReferenceDate, from + 1)
             let usual = points.map { $0.end - $0.start }.max() ?? 86400
@@ -271,7 +309,7 @@ private struct MeasureBlock {
                      domain: min(from, points.first?.start ?? from)...max(to, points.last?.end ?? to),
                      ticks: PDFChart.ticks(from: report.from, to: report.to, calendar: calendar), color: color, average: isMark ? nil : average,
                      gap: max(usual * 1.5, 3.2 * (spaces.isEmpty ? 0 : spaces[spaces.count / 2])))
-                .draw(canvas, CGRect(x: canvas.left, y: canvas.y + 27, width: canvas.width, height: height - 40))
+                .draw(canvas, CGRect(x: canvas.left, y: canvas.y + 27 + noteHeight, width: canvas.width, height: height - noteHeight - 40))
         }
         canvas.y += height
     }

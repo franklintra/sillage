@@ -25,6 +25,7 @@ struct MetricDetailView: View {
         var step: Step
         var history: MeasureHistory
         var buckets: [MeasureHistory.Bucket]
+        var entries: [MeasureEntry]
     }
 
     let name: String
@@ -86,6 +87,30 @@ struct MetricDetailView: View {
             MeasureValuesView(title: MeasureLook(name).title, rows: loaded.buckets.reversed().map { ($0.start, date($0, loaded.step), text($0.value, loaded.history)) })
         } label: { Label("All values", systemImage: "tablecells").frame(maxWidth: .infinity) }
         .buttonStyle(.bordered).controlSize(.large)
+
+        if !loaded.entries.isEmpty { entries(loaded.entries) }
+    }
+
+    private func entries(_ all: [MeasureEntry]) -> some View {
+        func rows(_ some: some Sequence<MeasureEntry>) -> [(start: Date, date: String, value: String)] {
+            some.map { ($0.start, $0.start.formatted(.dateTime.day().month().year().hour().minute()), $0.text) }
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Entries").font(.headline)
+            ForEach(Array(rows(all.prefix(5)).enumerated()), id: \.offset) { _, row in
+                VStack(alignment: .leading, spacing: 2) {
+                    if !row.value.isEmpty { Text(verbatim: row.value).font(.subheadline) }
+                    Text(verbatim: row.date).font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if all.count > 5 {
+                NavigationLink("All entries") { MeasureValuesView(title: MeasureLook(name).title, rows: rows(all)) }.font(.subheadline)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
     }
 
     private func header(_ loaded: Loaded, _ bucket: MeasureHistory.Bucket) -> some View {
@@ -165,7 +190,8 @@ struct MetricDetailView: View {
         let start = calendar.date(byAdding: .year, value: -step.years, to: today) ?? today
         let end = calendar.date(byAdding: .day, value: 1, to: today) ?? .now
         guard let history = try await MeasureHistory.read([name], reader: reader, from: start, to: end, calendar: calendar)[name] else { return nil }
-        return Loaded(step: step, history: history, buckets: history.buckets(step.component, calendar: calendar))
+        return Loaded(step: step, history: history, buckets: history.buckets(step.component, calendar: calendar),
+                      entries: try await MeasureEntry.read(name, reader: reader, from: start, to: end))
     }
 }
 
@@ -175,7 +201,7 @@ struct MeasureValuesView: View {
     let rows: [(start: Date, date: String, value: String)]
 
     var body: some View {
-        List(rows, id: \.start) { row in
+        List(Array(rows.enumerated()), id: \.offset) { _, row in
             LabeledContent { Text(verbatim: row.value).monospacedDigit() } label: { Text(verbatim: row.date) }
         }
         .navigationTitle(Text(verbatim: title))

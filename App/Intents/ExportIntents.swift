@@ -88,8 +88,8 @@ struct ExportLastWorkoutIntent: AppIntent, ProgressReportingIntent {
         let reader = try await IntentExport.reader()
         do {
             // Most people trained this month; the list of every workout is slower.
-            var last = try await reader.summaries(from: .now.addingTimeInterval(-31 * 86400)).first
-            if last == nil { last = try await reader.summaries().first }
+            var last = try await reader.summaries(from: .now.addingTimeInterval(-31 * 86400), heartFrom: .distantFuture).first
+            if last == nil { last = try await reader.summaries(heartFrom: .distantFuture).first }
             guard let last else { throw IntentProblem.noWorkout }
             let request = ExportRequest(format: format.format, from: .distantPast, to: .now, workouts: [last.id])
             guard let file = try await IntentExport.files(request, progress).first else { throw IntentProblem.noWorkout }

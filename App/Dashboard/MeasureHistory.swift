@@ -61,14 +61,17 @@ extension MeasureHistory {
     /// The measures of `names` that have data, by name.
     static func read(_ names: [String], reader: HealthReader, from start: Date, to end: Date, calendar: Calendar = .current) async throws -> [String: MeasureHistory] {
         var result: [String: MeasureHistory] = [:]
-        let quantities = names.filter { name in Metric.quantities.contains { $0.name == name } || EventKind.all.contains { $0.name == name && !$0.isSum } }
-        if !quantities.isEmpty {
-            for series in try await reader.series(quantities, from: start, to: end, grain: .day, zone: calendar.timeZone) where !series.points.isEmpty {
-                let days = series.points.filter(\.value.isFinite).map { Day(date: calendar.startOfDay(for: $0.start), value: $0.value, low: $0.low, high: $0.high) }
-                result[series.name] = MeasureHistory(name: series.name, unit: series.unit, isSum: series.isSum, days: days.sorted { $0.date < $1.date })
+        // By the rules of the exports, so that both show the same number. Only what counts by its time has a better unit here.
+        let timed = Set(EventKind.all.filter(\.isTimed).map(\.name)), others = names.filter { !timed.contains($0) }
+        if !others.isEmpty {
+            for series in try await reader.series(others, from: start, to: end, grain: .day, zone: calendar.timeZone) {
+                // In a sum, a point with a text is a part of the one without.
+                let days = series.points.filter { $0.value.isFinite && !(series.isSum && $0.text != nil) }
+                    .map { Day(date: calendar.startOfDay(for: $0.start), value: $0.value, low: $0.low, high: $0.high) }
+                if !days.isEmpty { result[series.name] = MeasureHistory(name: series.name, unit: series.unit, isSum: series.isSum, days: days.sorted { $0.date < $1.date }) }
             }
         }
-        for name in names where !quantities.contains(name) {
+        for name in names where timed.contains(name) {
             try Task.checkCancellation()
             let history = name == EventKind.sleep.name
                 ? MeasureHistory(name: name, unit: "hr", isSum: false, days: try await SleepNight.read(reader.store, from: start, to: end, calendar: calendar)
@@ -79,24 +82,46 @@ extension MeasureHistory {
         return result
     }
 
-    /// For these, the value 1 is an event. For the others (symptoms, hours without standing) it says that there was none.
-    private static let levels: Set = ["environmental_audio_exposure_event", "headphone_audio_exposure_event", "low_cardio_fitness_event", "walking_steadiness_event"]
-
     /// Events by day: how many, or how many minutes for the mindful sessions.
     private static func events(_ name: String, reader: HealthReader, from start: Date, to end: Date, calendar: Calendar) async throws -> MeasureHistory? {
         guard let kind = EventKind.all.first(where: { $0.name == name }),
               let type = HKObjectType.categoryType(forIdentifier: HKCategoryTypeIdentifier(rawValue: kind.identifier)) else { return nil }
         let range = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
-        let samples: [HKCategorySample]
-        do {
-            samples = try await HKSampleQueryDescriptor(predicates: [.categorySample(type: type, predicate: range)], sortDescriptors: [SortDescriptor(\.startDate)]).result(for: reader.store)
-        } catch let error as HKError where error.code == .errorAuthorizationNotDetermined { return nil }
+        let samples = try await reader.ifAllowed([]) {
+            try await HKSampleQueryDescriptor(predicates: [.categorySample(type: type, predicate: range)], sortDescriptors: [SortDescriptor(\.startDate)]).result(for: reader.store)
+        }
         let timed = name == "mindful_minutes"
-        let days = Dictionary(grouping: samples.filter { $0.value != 1 || levels.contains(name) }) { calendar.startOfDay(for: $0.startDate) }
+        let days = Dictionary(grouping: samples.filter { !kind.isAbsence($0.value) }) { calendar.startOfDay(for: $0.startDate) }
             .map { day, samples in
                 Day(date: day, value: timed ? samples.reduce(0) { $0 + $1.endDate.timeIntervalSince($1.startDate) } / 60 : Double(samples.count))
             }
         return MeasureHistory(name: name, unit: timed ? "min" : "count", isSum: true, days: days.sorted { $0.date < $1.date })
+    }
+}
+
+/// What a person or a device noted, as Apple Health has it: the level of a symptom, the result of an electrocardiogram.
+struct MeasureEntry: Sendable {
+    var start: Date
+    var text: String
+
+    /// Newest first. None for an amount, a reading, or what only counts by its time.
+    static func read(_ name: String, reader: HealthReader, from start: Date, to end: Date) async throws -> [MeasureEntry] {
+        guard let kind = EventKind.all.first(where: { $0.name == name }), !kind.isTimed else { return [] }
+        return try await reader.series([name], from: start, to: end, grain: .raw).flatMap(\.points).reversed().map { point in
+            var parts = point.text.map { [EventText.words($0)] } ?? []
+            if !kind.isSum, point.value.isFinite { parts.append(MeasureText.full(point.value, unit: kind.unit, name: name)) }
+            return MeasureEntry(start: point.start, text: parts.joined(separator: " · "))
+        }
+    }
+}
+
+/// The words of an event ("mild, cycle_start") in the language of the app.
+enum EventText {
+    static func words(_ text: String) -> String { text.components(separatedBy: ", ").map(word).joined(separator: ", ") }
+
+    static func word(_ word: String) -> String {
+        let key = "event." + word, found = MeasureNames.translate(key)
+        return found == key ? word.replacingOccurrences(of: "_", with: " ") : found
     }
 }
 

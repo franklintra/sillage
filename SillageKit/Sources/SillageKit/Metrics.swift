@@ -159,10 +159,15 @@ public struct EventKind: Sendable, Hashable, Identifiable {
         ["idle", "not_present", "no_change", "none"].contains(text(value))
     }
 
-    /// An event counts as hours. An electrocardiogram and a state of mind are readings.
+    /// As Apple Health has it, an event counts as hours. An electrocardiogram and a state of mind are readings.
     public var isSum: Bool { self != .electrocardiogram && self != .stateOfMind }
-    /// The unit of the values in a report.
+    /// The unit of every reading in a report.
     public var unit: String { self == .electrocardiogram ? "count/min" : self == .stateOfMind ? "valence" : "h" }
+    /// What counts by its time, also over a day or a month.
+    public var isTimed: Bool { ["sleep_analysis", "apple_stand_hour", "mindful_minutes", "handwashing", "toothbrushing"].contains(name) }
+    /// What counts as entries over a day or a month: a symptom of one moment has no hours, and the average heart rate
+    /// of two electrocardiograms says nothing.
+    public var isCounted: Bool { !isTimed && self != .stateOfMind }
     /// The unit in the daily files.
     public var dayUnit: String { self == .sleep ? "stage" : isSum ? "event" : unit }
 
@@ -334,6 +339,14 @@ public struct DayFile: Codable, Sendable, Equatable {
 
     public var isEmpty: Bool { data.metrics.isEmpty }
 
+    /// With the measures of `other` that this day lacks. What is here stays as it is.
+    public func adding(_ other: DayFile) -> DayFile {
+        let known = Set(data.metrics.map(\.name))
+        var day = self
+        day.data.metrics = (data.metrics + other.data.metrics.filter { !known.contains($0.name) }).sorted { $0.name < $1.name }
+        return day
+    }
+
     /// The same measures always give the same bytes, so an unchanged day is not written again.
     public func encoded() throws -> Data {
         try Self.encoder.encode(self)
@@ -369,9 +382,11 @@ public enum SleepTime {
         /// Apart from each other and in order: their sum is the time asleep.
         public var asleep: [DateInterval]
         public var end: Date
-        /// Hours by stage: deep, core, rem, asleep (no stage known) and awake. Without awake, they add up to `hours`.
-        public var stages: [String: Double]
-        public var hours: Double { asleep.reduce(0) { $0 + $1.duration } / 3600 }
+        /// When each stage was: deep, core, rem, asleep (no stage known) and awake. Without awake, they add up to `asleep`.
+        public var spans: [String: [DateInterval]]
+        /// Hours by stage.
+        public var stages: [String: Double] { spans.mapValues { SleepTime.length($0) / 3600 } }
+        public var hours: Double { SleepTime.length(asleep) / 3600 }
     }
 
     /// Where two stages of one source overlap, the first of this list counts.
@@ -399,25 +414,25 @@ public enum SleepTime {
                 let (a, b) = (length($0.asleep), length($1.asleep))
                 return a == b ? $0.name < $1.name : a > b
             }
-            var known: [DateInterval] = [], asleep: [DateInterval] = [], hours: [String: Double] = [:]
+            var known: [DateInterval] = [], asleep: [DateInterval] = [], found: [String: [DateInterval]] = [:]
             for source in sources {
                 var rest = subtract(known, from: source.asleep)
                 asleep += rest
                 for (stage, spans) in zip(stages, source.stages) {
                     let left = subtract(spans, from: rest)
-                    hours[stage, default: 0] += (length(rest) - length(left)) / 3600
+                    found[stage, default: []] += subtract(left, from: rest)
                     rest = left
                 }
-                hours["asleep", default: 0] += length(rest) / 3600
-                hours["awake", default: 0] += length(subtract(known, from: source.awake)) / 3600
+                found["asleep", default: []] += rest
+                found["awake", default: []] += subtract(known, from: source.awake)
                 known = union(known + source.all)
             }
             asleep = union(asleep)
-            return asleep.last.map { Night(asleep: asleep, end: $0.end, stages: hours.filter { $0.value > 0.001 }) }
+            return asleep.last.map { Night(asleep: asleep, end: $0.end, spans: found.filter { length($0.value) > 3.6 }) }
         }
     }
 
-    private static func length(_ spans: [DateInterval]) -> TimeInterval { spans.reduce(0) { $0 + $1.duration } }
+    fileprivate static func length(_ spans: [DateInterval]) -> TimeInterval { spans.reduce(0) { $0 + $1.duration } }
 
     private static func union(_ spans: [DateInterval]) -> [DateInterval] {
         var result: [DateInterval] = []
@@ -473,9 +488,73 @@ public struct StepCalendar: Sendable {
         points(amounts) { MetricPoint(start: $0.start, end: $0.end, value: $1.reduce(0, +)) }
     }
 
-    /// The average of the readings in each step, and the extremes.
-    public func averages(_ readings: [(date: Date, value: Double)]) -> [MetricPoint] {
-        points(readings) { MetricPoint(start: $0.start, end: $0.end, value: $1.reduce(0, +) / Double($1.count), low: $1.min(), high: $1.max()) }
+    /// The average of the readings in each step, the extremes, and the words of them all, the most frequent first.
+    public func averages(_ readings: [(date: Date, value: Double, words: [String])]) -> [MetricPoint] {
+        let words = Dictionary(grouping: readings) { step($0.date).start }.mapValues { some in
+            Dictionary(some.flatMap(\.words).map { ($0, 1) }, uniquingKeysWith: +).sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
+        }
+        return points(readings.map { ($0.date, $0.value) }) { step, values in
+            let words = words[step.start] ?? []
+            return MetricPoint(start: step.start, end: step.end, value: values.reduce(0, +) / Double(values.count), low: values.min(), high: values.max(),
+                               text: words.isEmpty ? nil : words.joined(separator: ", "))
+        }
+    }
+
+    /// How many entries each step has: all of them in a point without a text, then those of each word ("mild"). An entry
+    /// counts in every step that it touches.
+    public func counts(_ entries: [(span: DateInterval, words: [String])]) -> [MetricPoint] {
+        var found: [Date: (step: DateInterval, all: Double, words: [String: Double])] = [:]
+        for entry in entries {
+            var step = step(entry.span.start)
+            while true {
+                found[step.start, default: (step, 0, [:])].all += 1
+                for word in Set(entry.words) { found[step.start]?.words[word, default: 0] += 1 }
+                guard step.end < entry.span.end else { break }
+                step = self.step(step.end)
+            }
+        }
+        return found.values.sorted { $0.step.start < $1.step.start }.flatMap { step, all, words in
+            [MetricPoint(start: step.start, end: step.end, value: all)]
+                + words.sorted { $0.key < $1.key }.map { MetricPoint(start: step.start, end: step.end, value: $0.value, text: $0.key) }
+        }
+    }
+
+    /// The hours asleep in each step between two dates, in a point without a text, then those of each stage. In days or
+    /// longer, a night counts whole on the day it ends.
+    public func sleep(_ nights: [SleepTime.Night], from start: Date, to end: Date) -> [MetricPoint] {
+        func named(_ points: [MetricPoint], _ text: String?) -> [MetricPoint] { points.map { var point = $0; point.text = text; return point } }
+        let stages = Set(nights.flatMap(\.spans.keys)).sorted(), all: [MetricPoint]
+        if isFine {
+            func inside(_ spans: [DateInterval]) -> [MetricPoint] { hours(Self.clip(spans, from: start, to: end)) }
+            all = inside(nights.flatMap(\.asleep)) + stages.flatMap { stage in named(inside(nights.flatMap { $0.spans[stage] ?? [] }), stage) }
+        } else {
+            let nights = nights.filter { $0.end >= start && $0.end < end }
+            all = sums(nights.map { ($0.end, $0.hours) }) + stages.flatMap { stage in
+                named(sums(nights.compactMap { night in night.stages[stage].map { (night.end, $0) } }), stage)
+            }
+        }
+        return all.sorted { ($0.start, $0.text ?? "") < ($1.start, $1.text ?? "") }
+    }
+
+    /// What lies between two dates. A moment stays when it is not before the first, and is before the second.
+    public static func clip(_ spans: [DateInterval], from start: Date, to end: Date) -> [DateInterval] {
+        spans.compactMap { span in
+            guard span.start < end, span.end > start || span.start >= start else { return nil }
+            return DateInterval(start: max(span.start, start), end: min(span.end, end))
+        }
+    }
+
+    /// How many steps a period touches. Its end is not in it: midnight of 1 July ends June.
+    public func count(from start: Date, to end: Date) -> Int {
+        let first = step(start).start, last = step(max(start, end.addingTimeInterval(-1))).start
+        return switch grain {
+        case .raw, .minute: Int((last.timeIntervalSince(first) / 60).rounded()) + 1
+        case .hour: Int((last.timeIntervalSince(first) / 3600).rounded()) + 1
+        case .day: (calendar.dateComponents([.day], from: first, to: last).day ?? 0) + 1
+        case .week: (calendar.dateComponents([.day], from: first, to: last).day ?? 0) / 7 + 1
+        case .month: (calendar.dateComponents([.month], from: first, to: last).month ?? 0) + 1
+        case .year: (calendar.dateComponents([.year], from: first, to: last).year ?? 0) + 1
+        }
     }
 
     /// The hours that the spans fill in each step. An event without a duration counts as 0 hours.

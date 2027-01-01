@@ -191,6 +191,16 @@
         }
       }
     },
+    "All entries": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes les entrées"
+          }
+        }
+      }
+    },
     "All measures": {
       "localizations": {
         "fr": {
@@ -851,6 +861,16 @@
         }
       }
     },
+    "Details": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détails"
+          }
+        }
+      }
+    },
     "Distance": {
       "localizations": {
         "fr": {
@@ -957,6 +977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fin"
+          }
+        }
+      }
+    },
+    "Entries": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrées"
           }
         }
       }
@@ -2237,6 +2267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fréquence cardiaque au repos"
+          }
+        }
+      }
+    },
+    "Result": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Résultat"
           }
         }
       }
@@ -3541,6 +3581,16 @@
         }
       }
     },
+    "event.community": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "communauté"
+          }
+        }
+      }
+    },
     "event.confident": {
       "localizations": {
         "fr": {
@@ -3571,12 +3621,42 @@
         }
       }
     },
+    "event.current_events": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "actualité"
+          }
+        }
+      }
+    },
+    "event.cycle_start": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "premier jour du cycle"
+          }
+        }
+      }
+    },
     "event.daily_mood": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "humeur du jour"
+          }
+        }
+      }
+    },
+    "event.dating": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rencontres"
           }
         }
       }
@@ -3641,6 +3721,16 @@
         }
       }
     },
+    "event.education": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "études"
+          }
+        }
+      }
+    },
     "event.egg_white": {
       "localizations": {
         "fr": {
@@ -3677,6 +3767,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "enthousiaste"
+          }
+        }
+      }
+    },
+    "event.family": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "famille"
+          }
+        }
+      }
+    },
+    "event.fitness": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "forme physique"
+          }
+        }
+      }
+    },
+    "event.friends": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "amis"
           }
         }
       }
@@ -3721,12 +3841,32 @@
         }
       }
     },
+    "event.health": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "santé"
+          }
+        }
+      }
+    },
     "event.heavy": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "abondant"
+          }
+        }
+      }
+    },
+    "event.hobbies": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "loisirs"
           }
         }
       }
@@ -3747,6 +3887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "désespéré"
+          }
+        }
+      }
+    },
+    "event.identity": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "identité"
           }
         }
       }
@@ -3991,6 +4141,16 @@
         }
       }
     },
+    "event.money": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "argent"
+          }
+        }
+      }
+    },
     "event.negative": {
       "localizations": {
         "fr": {
@@ -4057,6 +4217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "dépassé"
+          }
+        }
+      }
+    },
+    "event.partner": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "partenaire"
           }
         }
       }
@@ -4191,6 +4361,16 @@
         }
       }
     },
+    "event.self_care": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "soin de soi"
+          }
+        }
+      }
+    },
     "event.severe": {
       "localizations": {
         "fr": {
@@ -4207,6 +4387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "rythme sinusal"
+          }
+        }
+      }
+    },
+    "event.spirituality": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spiritualité"
           }
         }
       }
@@ -4251,6 +4441,26 @@
         }
       }
     },
+    "event.tasks": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tâches"
+          }
+        }
+      }
+    },
+    "event.travel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "voyage"
+          }
+        }
+      }
+    },
     "event.unrecognized": {
       "localizations": {
         "fr": {
@@ -4287,6 +4497,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "aqueuse"
+          }
+        }
+      }
+    },
+    "event.weather": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "météo"
+          }
+        }
+      }
+    },
+    "event.work": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "travail"
           }
         }
       }

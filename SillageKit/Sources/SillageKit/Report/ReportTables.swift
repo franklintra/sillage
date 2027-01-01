@@ -20,7 +20,7 @@ struct Table {
     var row: (Int) -> [Cell]
 }
 
-/// A measure ready to be written: finite values, oldest first.
+/// A measure ready to be written, oldest first. Only an event can have a value that is not finite: it then has none.
 struct Measure {
     var name: String
     var title: String
@@ -55,20 +55,19 @@ struct ReportTables {
     var isWide: Bool { [.day, .week, .month, .year].contains(report.grain) }
     var title: String { translate(report.title) }
     var firstDay: Int { clock.seconds(report.from) }
-    /// The period ends before `to`, which is often midnight of the next day.
-    var lastDay: Int { clock.seconds(max(report.from, report.to.addingTimeInterval(-1))) }
+    var lastDay: Int { clock.seconds(report.lastMoment) }
 
     private static let eventNames = Set(EventKind.all.map(\.name))
 
     private static func measure(_ series: MetricSeries, _ grain: Grain, _ translate: Translate) -> Measure? {
-        var points = series.points.filter { $0.value.isFinite }
+        let isEvent = eventNames.contains(series.name)
+        var points = series.points.filter { $0.value.isFinite || isEvent && $0.text != nil }
         guard !points.isEmpty else { return nil }
         func precedes(_ a: MetricPoint, _ b: MetricPoint) -> Bool {
             (a.start, a.end, a.text ?? "", a.source ?? "", a.value) < (b.start, b.end, b.text ?? "", b.source ?? "", b.value)
         }
         if zip(points, points.dropFirst()).contains(where: { precedes($1, $0) }) { points.sort(by: precedes) }
         let key = "measure.\(series.name)", title = translate(key)
-        let isEvent = eventNames.contains(series.name)
         let hasDevices = grain == .raw && points.contains { $0.source != points[0].source }
         return Measure(name: series.name, title: title == key ? series.name.replacingOccurrences(of: "_", with: " ") : title,
                        unit: unit(series.unit), isSum: series.isSum, isEvent: isEvent, isSplit: series.isSum && (isEvent || hasDevices), points: points)
@@ -105,23 +104,24 @@ struct ReportTables {
     // MARK: - Summary
 
     /// The points of a measure by text, when its texts are apart. Otherwise all of them.
-    private func totals(_ points: some Sequence<MetricPoint>, of measure: Measure) -> [(text: String?, all: Statistics, range: Statistics)] {
-        var found: [String?: (all: Statistics, range: Statistics)] = [:]
+    private func totals(_ points: some Sequence<MetricPoint>, of measure: Measure) -> [(text: String?, count: Int, all: Statistics, range: Statistics)] {
+        var found: [String?: (count: Int, all: Statistics, range: Statistics)] = [:]
         for point in points {
             let kind = measure.isSplit ? measure.kind(point) : nil
-            var entry = found.removeValue(forKey: kind) ?? (Statistics(), Statistics())
+            var entry = found.removeValue(forKey: kind) ?? (0, Statistics(), Statistics())
+            entry.count += 1
             entry.all.add(point.value)
             entry.range.add(point.low ?? point.value)
             entry.range.add(point.high ?? point.value)
             found[kind] = entry
         }
-        return found.sorted { ($0.key ?? "") < ($1.key ?? "") }.map { ($0.key, $0.value.all, $0.value.range) }
+        return found.sorted { ($0.key ?? "") < ($1.key ?? "") }.map { ($0.key, $0.value.count, $0.value.all, $0.value.range) }
     }
 
     func summary() -> Table {
         let lines = measures.flatMap { measure in
-            totals(measure.points, of: measure).map { text, all, range -> [Cell] in
-                [.text(title(measure, text)), measure.unit.isEmpty ? .empty : .text(measure.unit), .number(Double(all.count)),
+            totals(measure.points, of: measure).map { text, count, all, range -> [Cell] in
+                [.text(title(measure, text)), measure.unit.isEmpty ? .empty : .text(measure.unit), .number(Double(count)),
                  measure.isSum ? .number(all.sum) : .empty, measure.isSum ? .empty : Self.number(all.average),
                  Self.number(range.minimum), Self.number(range.maximum)]
             }
@@ -134,7 +134,7 @@ struct ReportTables {
                      headers: ["Measure", "Unit", "Count", "Total", "Average", "Lowest", "Highest"].map(translate), count: lines.count) { lines[$0] }
     }
 
-    static func number(_ value: Double?) -> Cell { value.map(Cell.number) ?? .empty }
+    static func number(_ value: Double?) -> Cell { value.flatMap { $0.isFinite ? .number($0) : nil } ?? .empty }
 
     // MARK: - Workouts
 
@@ -174,7 +174,7 @@ struct ReportTables {
             let point = points[index], start = clock.seconds(point.start)
             var cells: [Cell] = [isWide ? .day(start) : .time(start)]
             if hasEnd { cells.append(.time(clock.seconds(point.end))) }
-            cells.append(.number(point.value))
+            cells.append(Self.number(point.value))
             if hasRange { cells += [Self.number(point.low), Self.number(point.high)] }
             if hasText { cells.append(point.text.map { .text(texts[$0] ?? $0) } ?? .empty) }
             if hasSource { cells.append(point.source.map(Cell.text) ?? .empty) }
@@ -183,26 +183,27 @@ struct ReportTables {
     }
 
     private static func hasRange(_ points: [MetricPoint]) -> Bool {
-        points.contains { ($0.low ?? $0.value) != $0.value || ($0.high ?? $0.value) != $0.value }
+        points.contains { point in [point.low, point.high].contains { $0 != nil && $0 != point.value } }
     }
 
-    /// A line per step, and a column per measure. Three when its steps have extremes; one per kind of event.
+    /// A line per step, and a column per measure. Three when its steps have extremes, one more for its words; one per kind of event.
     func wideTable() -> Table {
         struct Line: Hashable { var day: Int; var turn: Int }
         var headers = [translate("Date")]
-        var columns: [[Line: Double]] = []
+        var columns: [[Line: Cell]] = []
         for measure in measures {
             let kinds = measure.isSplit ? Set(measure.points.map(measure.kind)).sorted { ($0 ?? "") < ($1 ?? "") } : [nil]
             for kind in kinds {
                 let points = measure.isSplit ? measure.points.filter { measure.kind($0) == kind } : measure.points
-                var values: [Line: Double] = [:], lows = values, highs = values
+                var values: [Line: Cell] = [:], lows = values, highs = values, words = values
                 for point in points {
                     // Two values on the same day get two lines: nothing is dropped.
                     var line = Line(day: ByteWriter.floor(clock.seconds(point.start), 86400) * 86400, turn: 0)
                     while values[line] != nil { line.turn += 1 }
-                    values[line] = point.value
-                    lows[line] = point.low
-                    highs[line] = point.high
+                    values[line] = Self.number(point.value)
+                    lows[line] = point.low.map(Self.number)
+                    highs[line] = point.high.map(Self.number)
+                    words[line] = point.text.map { .text(label($0, of: measure)) }
                 }
                 let name = title(measure, kind), unit = measure.unit.isEmpty ? "" : " (\(measure.unit))"
                 headers.append(name + unit)
@@ -211,11 +212,15 @@ struct ReportTables {
                     headers += [translate("Lowest"), translate("Highest")].map { "\(name), \($0)\(unit)" }
                     columns += [lows, highs]
                 }
+                if !measure.isSplit, !words.isEmpty {
+                    headers.append("\(name), \(translate("Details"))")
+                    columns.append(words)
+                }
             }
         }
         let lines = Set(columns.flatMap(\.keys)).sorted { ($0.day, $0.turn) < ($1.day, $1.turn) }
         return Table(name: translate("Measures"), headers: headers, count: lines.count) { index in
-            [.day(lines[index].day)] + columns.map { Self.number($0[lines[index]]) }
+            [.day(lines[index].day)] + columns.map { $0[lines[index]] ?? .empty }
         }
     }
 
@@ -226,8 +231,8 @@ struct ReportTables {
         while index < measure.points.count {
             let day = ByteWriter.floor(clock.seconds(measure.points[index].start), 86400)
             let end = measure.points[index...].firstIndex { ByteWriter.floor(clock.seconds($0.start), 86400) != day } ?? measure.points.count
-            for (text, all, range) in totals(measure.points[index..<end], of: measure) {
-                lines.append([.day(day * 86400), text.map { .text(label($0, of: measure)) } ?? .empty, .number(Double(all.count)),
+            for (text, count, all, range) in totals(measure.points[index..<end], of: measure) {
+                lines.append([.day(day * 86400), text.map { .text(label($0, of: measure)) } ?? .empty, .number(Double(count)),
                               Self.number(measure.isSum ? all.sum : all.average), Self.number(range.minimum), Self.number(range.maximum)])
             }
             index = end

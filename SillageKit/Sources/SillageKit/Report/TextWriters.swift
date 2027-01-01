@@ -153,9 +153,13 @@ enum JSONWriter {
                 json.raw("\",\"end\":\"")
                 json.stamp(point.end, tables.clock)
             }
-            json.raw("\",\"qty\":")
-            json.number(point.value)
-            json.raw(",\"source\":")
+            json.raw("\",")
+            if point.value.isFinite {
+                json.raw("\"qty\":")
+                json.number(point.value)
+                json.raw(",")
+            }
+            json.raw("\"source\":")
             write(point.source ?? "", &json)
             if let value = point.text {
                 json.raw(",\"value\":")

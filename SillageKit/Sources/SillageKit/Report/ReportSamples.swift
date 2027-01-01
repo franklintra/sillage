@@ -8,13 +8,29 @@ public extension Samples {
             return MetricPoint(start: start, end: start.addingTimeInterval(length), value: value, low: low, high: high, text: text, source: source)
         }
         let day = 86400.0, month = midnight.addingTimeInterval(30 * 86400), tomorrow = midnight.addingTimeInterval(86400)
+        // Made by the rules that the app uses for the steps of events.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let steps = StepCalendar(grain: .day, calendar: calendar)
+        let nights = SleepTime.nights((0..<30).flatMap { index in
+            [("core", 0.0, 4.0), ("deep", 4, 5.5), ("awake", 5.5, 5.75), ("rem", 5.75, 7.5)].map { stage, from, to in
+                let night = midnight.addingTimeInterval(Double(index) * day)
+                return SleepTime.Stretch(night.addingTimeInterval(from * 3600), night.addingTimeInterval(to * 3600), stage: stage, source: "Apple\u{A0}Watch")
+            }
+        })
+        func moment(_ index: Double, _ hour: Double) -> Date { midnight.addingTimeInterval(index * day + hour * 3600) }
         let days = Report(title: "Été & santé", from: midnight, to: month, timeZone: zone, grain: .day, series: [
             MetricSeries(name: "step_count", unit: "count", isSum: true, points: (0..<30).map { point(Double($0) * day, day, 8000 + 100 * Double($0)) }),
             MetricSeries(name: "heart_rate", unit: "count/min", isSum: false, points: (0..<30).map { point(Double($0) * day, day, 60.5, 45, 150 + Double($0)) }),
             MetricSeries(name: "weight_body_mass", unit: "kg", isSum: false, points: [0, 7, 14].map { point($0 * day, day, 72 - $0 / 7) }),
-            MetricSeries(name: "sleep_analysis", unit: "h", isSum: true, points: (0..<30).flatMap { index in
-                [("core", 4), ("deep", 1.5), ("rem", 1.75)].map { point(Double(index) * day, day, $1, nil, nil, $0) }
-            }),
+            MetricSeries(name: "sleep_analysis", unit: "h", isSum: true, points: steps.sleep(nights, from: midnight, to: month)),
+            MetricSeries(name: "headache", unit: "count", isSum: true, points: steps.counts([
+                (DateInterval(start: moment(3, 9), duration: 0), ["severe"]), (DateInterval(start: moment(3, 15), duration: 3600), ["mild"]),
+                (DateInterval(start: moment(9, 20), duration: 0), ["mild"]),
+            ])),
+            MetricSeries(name: "state_of_mind", unit: "valence", isSum: false, points: steps.averages([
+                (moment(1, 9), 0.5, ["calm", "work"]), (moment(1, 20), 0.25, ["calm"]),
+            ])),
         ], workouts: all)
         let minutes = Report(title: "Minutes", from: midnight, to: tomorrow, timeZone: zone, grain: .minute, series: [
             MetricSeries(name: "heart_rate", unit: "count/min", isSum: false, points: (0..<1440).map { point(Double($0) * 60, 60, 60 + Double($0 % 60), 50, 130) }),
@@ -26,6 +42,9 @@ public extension Samples {
             ]),
             MetricSeries(name: "vo2_max", unit: "ml/(kg·min)", isSum: false, points: [point(28800, 0, 51.5, from: "=1+1 <&> \u{1}\"a\", _x0041_")]),
             MetricSeries(name: "headache", unit: "h", isSum: true, points: [point(28800, 3600, 1, nil, nil, "mild", from: "iPhone")]),
+            MetricSeries(name: "electrocardiogram", unit: "count/min", isSum: false, points: [
+                point(32400, 30, 61, nil, nil, "sinus_rhythm", from: "Apple\u{A0}Watch"), point(36000, 30, .nan, nil, nil, "inconclusive_poor_reading", from: "Apple\u{A0}Watch"),
+            ]),
         ])
         return [days, minutes, raw]
     }

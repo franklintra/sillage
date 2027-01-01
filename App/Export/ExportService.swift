@@ -38,8 +38,10 @@ enum ExportService {
     /// Reads Apple Health and writes the files in a temporary folder of their own. `progress` goes from 0 to 1.
     static func run(_ request: ExportRequest, reader: HealthReader, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> [URL] {
         progress(0)
+        // Only the pages of a PDF show it: the other formats read each workout whole.
+        let heartFrom = request.format == .pdf ? Date.distantPast : .distantFuture
         let wantsWorkouts = request.includesWorkouts || request.workouts != nil || request.format.isPerWorkout
-        let summaries = wantsWorkouts ? try await summaries(request, reader).sorted { $0.start < $1.start } : []
+        let summaries = wantsWorkouts ? try await summaries(request, reader, heartFrom).sorted { $0.start < $1.start } : []
         let measures = request.format.isPerWorkout ? [] : MeasureNames.sorted(Set(request.measures))
 
         var request = request
@@ -80,18 +82,18 @@ enum ExportService {
         return archive
     }
 
-    private static func summaries(_ request: ExportRequest, _ reader: HealthReader) async throws -> [WorkoutSummary] {
+    private static func summaries(_ request: ExportRequest, _ reader: HealthReader, _ heartFrom: Date) async throws -> [WorkoutSummary] {
         let chosen = request.workouts.map(Set.init)
         if let chosen, chosen.count <= 5 {
             // Around each one: the list of every workout takes seconds.
             var found: [WorkoutSummary] = []
             for id in chosen {
                 guard let workout = try await reader.workout(id: id) else { continue }
-                found += try await reader.summaries(from: workout.start, to: workout.end.addingTimeInterval(1)).filter { $0.id == id }
+                found += try await reader.summaries(from: workout.start, to: workout.end.addingTimeInterval(1), heartFrom: heartFrom).filter { $0.id == id }
             }
             return found
         }
-        let all = try await reader.summaries(from: request.from == .distantPast ? nil : request.from, to: request.to)
+        let all = try await reader.summaries(from: request.from == .distantPast ? nil : request.from, to: request.to, heartFrom: heartFrom)
         return chosen.map { chosen in all.filter { chosen.contains($0.id) } } ?? all
     }
 
@@ -101,16 +103,31 @@ enum ExportService {
             .map { Calendar.current.startOfDay(for: $0) }
     }
 
-    /// Health data does not stay behind: each run removes the files of the others. Those of the last hour stay,
-    /// because a shortcut or the share sheet may still read them.
-    private static func newFolder() throws -> URL {
-        let root = URL.temporaryDirectory.appending(path: "Exports"), manager = FileManager.default
+    private static let root = URL.temporaryDirectory.appending(path: "Exports")
+
+    /// Health data does not stay behind: each launch and each run removes the files of the others. Those of the last hour
+    /// stay, because a shortcut or the share sheet may still read them.
+    static func clean() {
+        let manager = FileManager.default
         for old in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
             let changed = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             if changed < .now.addingTimeInterval(-3600) { try? manager.removeItem(at: old) }
         }
+    }
+
+    /// When a screen is done with its files. Five minutes later, because the app that they were shared with may still read them.
+    static func discard(_ files: [URL]) {
+        let folders = Set(files.map { $0.deletingLastPathComponent() })
+        Task.detached {
+            try? await Task.sleep(for: .seconds(300))
+            for folder in folders { try? FileManager.default.removeItem(at: folder) }
+        }
+    }
+
+    private static func newFolder() throws -> URL {
+        clean()
         let folder = root.appending(path: UUID().uuidString)
-        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }
 }

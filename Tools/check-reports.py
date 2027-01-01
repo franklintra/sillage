@@ -63,9 +63,15 @@ check("summary lines", summary[5:], [
     ["Nombre de pas", None, 30, 283500, None, 8000, 10900],
     ["heart rate", "/min", 30, None, 60.5, 45, 179],
     ["weight body mass", "kg", 3, None, 71, 70, 72],
+    ["sleep analysis", "h", 30, 217.5, None, 7.25, 7.25],
+    ["sleep analysis: Awake", "h", 30, 7.5, None, 0.25, 0.25],
     ["sleep analysis: Core sleep", "h", 30, 120, None, 4, 4],
     ["sleep analysis: Deep sleep", "h", 30, 45, None, 1.5, 1.5],
     ["sleep analysis: REM sleep", "h", 30, 52.5, None, 1.75, 1.75],
+    ["headache", None, 2, 3, None, 1, 2],
+    ["headache: mild", None, 2, 2, None, 1, 1],
+    ["headache: severe", None, 1, 1, None, 1, 1],
+    ["state of mind", None, 1, None, 0.375, 0.25, 0.5],
 ])
 
 headers = ["Date", "End", "Sport", "Source", "Duration", "Distance (km)", "Pace (/km)", "Pace (/100 m)", "Speed (km/h)", "Average heart rate (/min)",
@@ -91,9 +97,13 @@ check("empty", empty[5:], [None] * 10)
 
 measures = [[c.value for c in row] for row in book["Measures"].iter_rows()]
 check("measures headers", measures[0], ["Date", "Nombre de pas", "heart rate (/min)", "heart rate, Minimum (/min)", "heart rate, Highest (/min)", "weight body mass (kg)",
-                                        "sleep analysis: Core sleep (h)", "sleep analysis: Deep sleep (h)", "sleep analysis: REM sleep (h)"])
+                                        "sleep analysis (h)", "sleep analysis: Awake (h)", "sleep analysis: Core sleep (h)", "sleep analysis: Deep sleep (h)",
+                                        "sleep analysis: REM sleep (h)", "headache", "headache: mild", "headache: severe",
+                                        "state of mind", "state of mind, Minimum", "state of mind, Highest", "state of mind, Details"])
 check("measures days", [row[0] for row in measures[1:]], [dt.datetime(2026, 6, 1) + dt.timedelta(i) for i in range(30)])
-check("measures day 8", measures[8], [dt.datetime(2026, 6, 8), 8700, 60.5, 45, 157, 71, 4, 1.5, 1.75])
+check("measures day 8", measures[8], [dt.datetime(2026, 6, 8), 8700, 60.5, 45, 157, 71, 7.25, 0.25, 4, 1.5, 1.75] + [None] * 7)
+check("measures symptom", measures[4][11:14], [2, 1, 1])
+check("measures state of mind", measures[2][14:], [0.375, 0.25, 0.5, "calm, work"])
 check("measures hole", measures[9][5], None)
 check("date format", book["Measures"]["A2"].number_format.replace("\\", ""), "yyyy-mm-dd")
 
@@ -114,20 +124,22 @@ check("day CSV files", sorted(p.name for p in (folder / "day").glob("*.csv")), [
 check("minute CSV files", sorted(p.name for p in (folder / "minute").glob("*.csv")), ["heart_rate.csv", "step_count.csv"])
 check("CSV mark", one("day", "measures.csv").read_bytes()[:3], b"\xef\xbb\xbf")
 table = rows(one("day", "measures.csv"))
-check("CSV measures", (table[0], table[8]), (measures[0], ["2026-06-08", "8700", "60.5", "45", "157", "71", "4", "1.5", "1.75"]))
+check("CSV measures", (table[0], table[8]), (measures[0], ["2026-06-08", "8700", "60.5", "45", "157", "71", "7.25", "0.25", "4", "1.5", "1.75"] + [""] * 7))
 table = rows(one("day", "workouts.csv"))
 check("CSV workouts", (table[0], table[1][:8]), (headers, ["2026-06-01 08:00:00", "2026-06-01 08:30:00", "Course à pied", "Apple\xa0Watch", "0:30:00", "5.4", "0:05:33", ""]))
 check("CSV total", sum(float(r[1]) for r in rows(one("minute", "step_count.csv"))[1:]), 12000.0)
+check("CSV of an electrocardiogram without a heart rate", [r[2:4] for r in rows(one("raw", "electrocardiogram.csv"))[1:]], [["61", "sinus rhythm"], ["", "inconclusive poor reading"]])
 check("CSV raw", rows(one("raw", "step_count.csv"))[1], ["2026-06-01 08:00:00", "2026-06-01 08:10:00", "1000", "Apple\xa0Watch"])
 
 # JSON
 data = json.loads(one("day", "*.json").read_bytes())["data"]
 metrics = {m["name"]: m for m in data["metrics"]}
-check("JSON metrics", list(metrics), ["heart_rate", "sleep_analysis", "step_count", "weight_body_mass"])
+check("JSON metrics", list(metrics), ["headache", "heart_rate", "sleep_analysis", "state_of_mind", "step_count", "weight_body_mass"])
 check("JSON units", metrics["heart_rate"]["units"], "count/min")
 check("JSON entry", metrics["heart_rate"]["data"][1],
       {"date": "2026-06-02 00:00:00 +0200", "end": "2026-06-03 00:00:00 +0200", "qty": 60.5, "Min": 45, "Max": 151, "source": ""})
-check("JSON sleep", [e["value"] for e in metrics["sleep_analysis"]["data"][:3]], ["core", "deep", "rem"])
+check("JSON sleep", [(e.get("value"), e["qty"]) for e in metrics["sleep_analysis"]["data"][:5]],
+      [(None, 7.25), ("awake", 0.25), ("core", 4), ("deep", 1.5), ("rem", 1.75)])
 check("JSON workouts", [w["name"] for w in data["workouts"]], ["Running", "Swimming", "Indoor Cycling", "Strength Training", "Yoga"])
 run = data["workouts"][0]
 check("JSON run", (run["start"], run["duration"], run["distance"], run["stepCadence"]["qty"], run["maxHeartRate"]["qty"], run["location"]),

@@ -149,6 +149,15 @@ private func text(_ files: [ExportFile], _ name: String) throws -> String {
     guard case .text("sinus rhythm") = tables.table(of: tables.measures[0]).row(0)[2] else { Issue.record("kind"); return }
 }
 
+@Test func anElectrocardiogramWithoutAHeartRateStays() throws {
+    let hearts = report(.raw, [series("electrocardiogram", [point(0, 60, "sinus_rhythm"), point(60, .nan, "inconclusive_other")])])
+    let lines = try text(try ReportWriter.files(hearts, format: .csv), "electrocardiogram.csv").split(separator: "\r\n")
+    #expect(lines.count == 3 && lines[2] == "2026-06-01 00:01:00,,inconclusive other")
+    let day = try JSONDecoder().decode(DayFile.self, from: ReportWriter.files(hearts, format: .json)[0].data)
+    #expect(day.data.metrics[0].data.map(\.qty) == [60, nil])
+    guard case .number(2) = ReportTables(hearts, { $0 }).summary().row(0)[2] else { Issue.record("count"); return }
+}
+
 @Test func theJSONReadsAsADailyFile() throws {
     for report in Samples.reports {
         let data = try ReportWriter.files(report, format: .json)[0].data
@@ -197,6 +206,7 @@ private final class Words: @unchecked Sendable {
         if !points.isEmpty { _ = try ReportWriter.files(report(.raw, [series(kind.name, points)]), format: .csv) { words.see($0) } }
     }
     for value in 1...38 { _ = words.see("event." + MindWord.label(value)) }
+    for value in 1...18 { _ = words.see("event." + MindWord.association(value)) }
     let sleep = series("sleep_analysis", ["in_bed", "asleep", "awake", "core", "deep", "rem"].map { point(0, 1, $0) }, isSum: true)
     for var report in Samples.reports + [report(.raw, [sleep])] {
         report.title = "Summary"

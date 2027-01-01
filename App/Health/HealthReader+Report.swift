@@ -9,6 +9,8 @@ struct WorkoutSummary: Identifiable, Sendable, Hashable {
     var sport: String           // `Sport.label`, in English
     var start: Date
     var end: Date
+    /// Where it was. Its day and its hours are those of this zone, in the lists too.
+    var timeZone: TimeZone
     var duration: TimeInterval
     var distance: Double?       // m
     var energy: Double?         // kcal
@@ -19,33 +21,18 @@ struct WorkoutSummary: Identifiable, Sendable, Hashable {
 }
 
 extension HealthReader {
-    /// Newest first.
-    func summaries(from start: Date? = nil, to end: Date? = nil) async throws -> [WorkoutSummary] {
-        let perMinute = HKUnit.count().unitDivided(by: .minute()), rate = HKQuantityType(.heartRate)
+    /// Newest first. `heartFrom`: for the workouts before it, a heart rate that takes a query of its own is left out.
+    func summaries(from start: Date? = nil, to end: Date? = nil, heartFrom: Date = .distantPast) async throws -> [WorkoutSummary] {
         let workouts = Array(try await workouts(from: start, to: end).reversed())
+        let hearts = try await WorkoutHeart.read(workouts, store) { $0.startDate >= heartFrom }
         func positive(_ value: Double?) -> Double? { value.flatMap { $0 > 0 ? $0 : nil } }
-        var summaries = workouts.map { hk in
-            let w = outline(hk), heart = hk.statistics(for: rate)
+        return workouts.map { hk in
+            let w = outline(hk), heart = hearts[hk.uuid]
             return WorkoutSummary(
-                id: w.id, activity: w.activity, sport: w.sport.label, start: w.start, end: w.end, duration: w.duration,
-                distance: positive(w.distance), energy: positive(w.activeEnergy),
-                heartRate: heart?.averageQuantity()?.doubleValue(for: perMinute), maximumHeartRate: heart?.maximumQuantity()?.doubleValue(for: perMinute),
+                id: w.id, activity: w.activity, sport: w.sport.label, start: w.start, end: w.end, timeZone: w.timeZone, duration: w.duration,
+                distance: positive(w.distance), energy: positive(w.activeEnergy), heartRate: heart?.average, maximumHeartRate: heart?.maximum,
                 source: w.sourceName, isIndoor: w.isIndoor == true)
         }
-        // WHOOP and others write a heart rate that is not tied to the workout. One query each, so only for the newest.
-        let without = Array(summaries.indices.filter { summaries[$0].heartRate == nil }.prefix(200))
-        let found = try await Self.inTurn(without) { index -> [Double?] in
-            try await ifAllowed([]) {
-                let heart = try await HKStatisticsQueryDescriptor(
-                    predicate: .quantitySample(type: rate, predicate: Self.sameSource(workouts[index])), options: [.discreteAverage, .discreteMax]
-                ).result(for: store)
-                return [heart?.averageQuantity()?.doubleValue(for: perMinute), heart?.maximumQuantity()?.doubleValue(for: perMinute)]
-            }
-        }
-        for (index, heart) in zip(without, found) where heart.count == 2 {
-            (summaries[index].heartRate, summaries[index].maximumHeartRate) = (heart[0], heart[1])
-        }
-        return summaries
     }
 
     /// A whole workout, with every sample and its route. nil when Apple Health no longer has it.
@@ -63,7 +50,7 @@ extension HealthReader {
         var calendar = Calendar.current
         calendar.timeZone = zone
         let steps = StepCalendar(grain: grain, calendar: calendar)
-        return try await Self.inTurn(names) { name -> MetricSeries? in
+        return try await inTurn(names) { name -> MetricSeries? in
             if let (metric, type, unit) = Self.quantities.first(where: { $0.metric.name == name }) {
                 let points = try await ifAllowed([]) {
                     grain == .raw
@@ -74,7 +61,8 @@ extension HealthReader {
             }
             if let (kind, type) = Self.events.first(where: { $0.kind.name == name }) {
                 let points = try await ifAllowed([]) { try await events(kind, type, start, end, steps) }
-                return MetricSeries(name: name, unit: kind.unit, isSum: kind.isSum, points: points)
+                let isCount = grain != .raw && kind.isCounted
+                return MetricSeries(name: name, unit: isCount ? "count" : kind.unit, isSum: isCount || kind.isSum, points: points)
             }
             return nil
         }.compactMap { $0 }.filter { !$0.points.isEmpty }
@@ -137,40 +125,52 @@ extension HealthReader {
         let range = isRaw || !kind.isSum ? Self.startsIn(start, end)
             : HKQuery.predicateForSamples(withStart: start.addingTimeInterval(-margin), end: end.addingTimeInterval(margin))
         let samples = try await HKSampleQueryDescriptor(predicates: [.sample(type: type, predicate: range)], sortDescriptors: [SortDescriptor(\.startDate)]).result(for: store)
-
-        guard kind.isSum else {
-            let readings = samples.compactMap { sample -> MetricPoint? in
-                switch sample {
-                case let ecg as HKElectrocardiogram:
-                    Self.heartRate(ecg).map { MetricPoint(start: ecg.startDate, end: ecg.endDate, value: $0, text: kind.text(ecg.classification.rawValue) ?? "unrecognized",
-                                                            source: ecg.sourceRevision.source.name) }
-                case let mind as HKStateOfMind:
-                    MetricPoint(start: mind.startDate, end: mind.endDate, value: mind.valence,
-                                text: ([kind.text(mind.kind.rawValue)].compactMap { $0 } + mind.labels.map { MindWord.label($0.rawValue) }.sorted()).joined(separator: ", "), source: mind.sourceRevision.source.name)
-                default: nil
-                }
-            }
-            return isRaw ? readings : steps.averages(readings.map { ($0.start, $0.value) })
-        }
-
-        let all = samples.compactMap { $0 as? HKCategorySample }
         /// What goes on has no end yet.
         func stop(_ event: HKCategorySample) -> Date { event.hasUndeterminedDuration ? max(event.startDate, min(.now, end)) : event.endDate }
+
         if isRaw {
-            return all.map {
-                MetricPoint(start: $0.startDate, end: stop($0), value: stop($0).timeIntervalSince($0.startDate) / 3600,
-                            text: kind.text($0.value), source: $0.sourceRevision.source.name)
+            return samples.compactMap { sample in
+                let value: Double, stop = (sample as? HKCategorySample).map(stop) ?? sample.endDate
+                switch sample {
+                case let ecg as HKElectrocardiogram: value = Self.heartRate(ecg) ?? .nan
+                case let mind as HKStateOfMind: value = mind.valence
+                case is HKCategorySample: value = stop.timeIntervalSince(sample.startDate) / 3600
+                default: return nil
+                }
+                let words = Self.words(kind, sample, isRaw: true)
+                return MetricPoint(start: sample.startDate, end: stop, value: value, text: words.isEmpty ? nil : words.joined(separator: ", "),
+                                   source: sample.sourceRevision.source.name)
             }
         }
-        var spans = all.filter { !kind.isAbsence($0.value) }.map { DateInterval(start: $0.startDate, end: stop($0)) }
+        if kind == .stateOfMind {
+            return steps.averages(samples.compactMap { $0 as? HKStateOfMind }.map { ($0.startDate, $0.valence, Self.words(kind, $0, isRaw: false)) })
+        }
+        if kind == .electrocardiogram {
+            return steps.counts(samples.map { (DateInterval(start: $0.startDate, duration: 0), Self.words(kind, $0, isRaw: false)) })
+        }
+        let all = samples.compactMap { $0 as? HKCategorySample }
         if kind == .sleep {
             let nights = SleepTime.nights(all.map { .init($0.startDate, $0.endDate, stage: SleepStage.name($0.value), source: $0.sourceRevision.source.name) })
-            guard steps.isFine else { return steps.sums(nights.filter { $0.end >= start && $0.end < end }.map { ($0.end, $0.hours) }) }
-            spans = nights.flatMap(\.asleep)
+            return steps.sleep(nights, from: start, to: end)
         }
-        return steps.hours(spans.compactMap { span in
-            guard span.start < end, span.end > start || span.start >= start else { return nil }
-            return DateInterval(start: max(span.start, start), end: min(span.end, end))
-        })
+        let present = all.filter { !kind.isAbsence($0.value) }
+        func span(_ event: HKCategorySample) -> DateInterval? { StepCalendar.clip([DateInterval(start: event.startDate, end: stop(event))], from: start, to: end).first }
+        return kind.isCounted
+            ? steps.counts(present.compactMap { event in span(event).map { ($0, Self.words(kind, event, isRaw: false)) } })
+            : steps.hours(present.compactMap(span))
+    }
+
+    /// What an entry says besides its number: its level or its result, and what the person noted with it.
+    private static func words(_ kind: EventKind, _ sample: HKSample, isRaw: Bool) -> [String] {
+        switch sample {
+        case let ecg as HKElectrocardiogram: return [kind.text(ecg.classification.rawValue) ?? "unrecognized"]
+        case let mind as HKStateOfMind:
+            return (isRaw ? [kind.text(mind.kind.rawValue)].compactMap { $0 } : [])
+                + mind.labels.map { MindWord.label($0.rawValue) }.sorted() + mind.associations.map { MindWord.association($0.rawValue) }.sorted()
+        case let event as HKCategorySample:
+            let isFirst = kind == .menstrualFlow && event.metadata?[HKMetadataKeyMenstrualCycleStart] as? Bool == true
+            return [kind.text(event.value)].compactMap { $0 } + (isFirst ? ["cycle_start"] : [])
+        default: return []
+        }
     }
 }
