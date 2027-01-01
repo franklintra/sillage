@@ -281,6 +281,9 @@ final class Exporter {
             try await exportRecentDays(folder)
             ledger.lastRun = .now
             if history {
+                // The screen stays on while past days are left: Apple Health closes when the phone locks itself.
+                UIApplication.shared.isIdleTimerDisabled = !isPastDone
+                defer { UIApplication.shared.isIdleTimerDisabled = false }
                 // Next to each other: iCloud frees a few files a second, and the history must not wait for hundreds.
                 async let freed: Void = freePhone(folder)
                 try await exportHistory(folder)
