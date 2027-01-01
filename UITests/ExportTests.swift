@@ -1,28 +1,158 @@
 import XCTest
 
-/// Seeds Apple Health with made-up workouts, gives the permission and waits for the export. The
-/// workflow then reads the files the app wrote, with Tools/check-simulator.py.
+/// Seeds Apple Health with made-up data, gives the permission, waits for the sync and the exports, and takes a
+/// picture of each screen. The workflow then reads the files the app wrote, with Tools/check-simulator.py.
+///
+/// The tests run in the order of their names, and the later ones use the data of the first.
 @MainActor
 final class ExportTests: XCTestCase {
-    func testExportsEverything() {
-        let app = XCUIApplication()
-        app.launchEnvironment["SILLAGE_SEED"] = "1"
+    private let app = XCUIApplication()
+
+    override func tearDown() async throws { XCUIDevice.shared.appearance = .light }
+
+    func test1Export() {
+        app.launchEnvironment["SILLAGE_SEED"] = "history"
         app.launch()
-        allow(app)
-        let done = app.descendants(matching: .any)["done"].firstMatch
-        let finished = done.waitForExistence(timeout: 240)
-        picture(app, "home")
+        allow()
+        open(tab: "Sync")
+        let finished = element("done").waitForExistence(timeout: 600)
+        picture("sync")
         XCTAssertTrue(finished, "the past days were not all written")
         app.staticTexts["Measures"].firstMatch.tap()
         XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 10))
-        picture(app, "measures")
+        picture("sync-measures")
+        XCTAssertTrue(element("seeded").waitForExistence(timeout: 600), "the exports did not end")
+    }
+
+    func test2Screens() {
+        app.launch()
+        open(tab: "Overview")
+        XCTAssertTrue(card("Steps").waitForExistence(timeout: 60), "no card on the overview")
+        picture("overview")
+        scroll("overview", pages: 3)
+        open(tab: "Overview")
+        tapCard("Steps")
+        XCTAssertTrue(app.buttons["All values"].waitForExistence(timeout: 30))
+        picture("measure")
+        back()
+        tapCard("Resting heart rate")
+        XCTAssertTrue(app.buttons["All values"].waitForExistence(timeout: 30))
+        picture("measure-line")
+        app.buttons["Week"].firstMatch.tap()
+        wait(3)
+        picture("measure-week")
+        back()
+        tapCard("Training")
+        XCTAssertTrue(app.staticTexts["Fitness and fatigue"].waitForExistence(timeout: 30))
+        picture("training")
+        scroll("training", pages: 3)
+        back()
+        app.buttons["All measures"].firstMatch.reveal(in: app).tap()
+        wait(8)
+        picture("measures")
+
+        open(tab: "Workouts")
+        XCTAssertTrue(workout("Running").waitForExistence(timeout: 60), "no workout in the list")
+        picture("workouts")
+        // The second run has a loop for a route; the first one is a straight line.
+        app.cells.containing(running("Running")).element(boundBy: 1).reveal(in: app).tap()
+        XCTAssertTrue(app.buttons["Map of the route"].waitForExistence(timeout: 30), "no map")
+        wait(8)     // the map loads from the network
+        picture("workout")
+        scroll("workout", pages: 3)
+        app.buttons["Export"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["GPX"].waitForExistence(timeout: 10))
+        picture("workout-export")
+        app.buttons["GPX"].firstMatch.tap()
+        wait(8)
+        picture("workout-share")
+    }
+
+    func test3ExportForm() {
+        app.launch()
+        open(tab: "Export")
+        XCTAssertTrue(element("export").waitForExistence(timeout: 30))
+        picture("export")
+        scroll("export", pages: 1)
+        element("export").tap()
+        let share = app.buttons["Share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 120), "the form made no file")
+        picture("export-ready")
+    }
+
+    func test4FrenchAndDark() {
+        XCUIDevice.shared.appearance = .dark
+        app.launchArguments += ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launchEnvironment["SILLAGE_SEED"] = "report"
+        app.launch()
+        open(tab: "Aperçu")
+        XCTAssertTrue(card("Pas").waitForExistence(timeout: 60), "no card on the overview")
+        picture("fr-overview")
+        scroll("fr-overview", pages: 2)
+        open(tab: "Aperçu")
+        tapCard("Sommeil")
+        XCTAssertTrue(app.buttons["Toutes les valeurs"].waitForExistence(timeout: 30))
+        picture("fr-sleep")
+        back()
+        tapCard("Entraînement")
+        wait(5)
+        picture("fr-training")
+        scroll("fr-training", pages: 3)
+        back()
+        app.buttons["Toutes les mesures"].firstMatch.reveal(in: app).tap()
+        wait(8)
+        picture("fr-measures")
+        open(tab: "Séances")
+        XCTAssertTrue(workout("Course à pied").waitForExistence(timeout: 60))
+        picture("fr-workouts")
+        app.cells.containing(running("Course à pied")).element(boundBy: 0).tap()
+        wait(12)
+        picture("fr-workout")
+        scroll("fr-workout", pages: 3)
+        open(tab: "Exporter")
+        wait(2)
+        picture("fr-export")
+        app.staticTexts["Format"].firstMatch.tap()
+        wait(2)
+        picture("fr-formats")
+        back()
+        app.staticTexts["Mesures"].firstMatch.reveal(in: app).tap()
+        wait(2)
+        picture("fr-export-measures")
+        open(tab: "Synchro")
+        wait(2)
+        picture("fr-sync")
+        XCTAssertTrue(element("seeded").waitForExistence(timeout: 300), "no report in French")
+    }
+
+    // MARK: - Helpers
+
+    private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+    private func running(_ name: String) -> NSPredicate { NSPredicate(format: "label BEGINSWITH %@", name) }
+    private func workout(_ name: String) -> XCUIElement { app.cells.containing(running(name)).firstMatch }
+    private func card(_ title: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch }
+    private func wait(_ seconds: Double) { RunLoop.current.run(until: .now.addingTimeInterval(seconds)) }
+    private func open(tab: String) {
+        let button = app.tabBars.buttons[tab].firstMatch
+        if button.waitForExistence(timeout: 30) { button.tap() } else { XCTFail("no tab \(tab)") }
+    }
+    private func back() {
+        app.navigationBars.buttons.firstMatch.tap()
+        wait(1)
+    }
+    private func tapCard(_ title: String) { card(title).reveal(in: app).tap() }
+    private func scroll(_ name: String, pages: Int) {
+        for page in 1...pages {
+            app.swipeUp(velocity: .slow)
+            wait(1.5)
+            picture("\(name)-\(page + 1)")
+        }
     }
 
     /// The sheet of Apple Health: everything on, then allow. It can come more than once.
-    private func allow(_ app: XCUIApplication) {
+    private func allow() {
         let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.HealthPrivacyService")]
-        let end = Date.now.addingTimeInterval(90)
-        var allowed = false
+        let end = Date.now.addingTimeInterval(120)
         while Date.now < end {
             for host in hosts {
                 for name in ["Turn On All", "UIA.Health.AllCategoryButton"] {
@@ -30,18 +160,27 @@ final class ExportTests: XCTestCase {
                     if all.exists, all.isHittable { all.tap() }
                 }
                 let button = host.buttons["Allow"].firstMatch
-                if button.exists, button.isEnabled, button.isHittable { button.tap(); allowed = true }
+                if button.exists, button.isEnabled, button.isHittable { button.tap() }
             }
-            if allowed, app.descendants(matching: .any)["workouts"].firstMatch.exists { return }
-            RunLoop.current.run(until: .now.addingTimeInterval(1))
+            if app.tabBars.firstMatch.exists, app.tabBars.buttons["Sync"].firstMatch.isHittable { return }
+            wait(1)
         }
-        picture(app, "sheet")
+        picture("sheet")
         print(app.debugDescription)
     }
 
-    private func picture(_ app: XCUIApplication, _ name: String) {
+    private func picture(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         (shot.name, shot.lifetime) = (name, .keepAlways)
         add(shot)
+    }
+}
+
+private extension XCUIElement {
+    /// Scrolls until it can be tapped: up to the top first, because the page can be anywhere.
+    @MainActor func reveal(in app: XCUIApplication) -> XCUIElement {
+        for _ in 0..<5 where !(exists && isHittable) { app.swipeDown() }
+        for _ in 0..<12 where !(exists && isHittable) { app.swipeUp(velocity: .slow) }
+        return self
     }
 }

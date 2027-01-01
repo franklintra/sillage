@@ -3,10 +3,12 @@ import CoreLocation
 import Foundation
 import HealthKit
 import SillageKit
+import SwiftUI
 
 /// Puts made-up data in Apple Health, to check the whole export in the simulator. Debug builds only,
-/// and only when the variable SILLAGE_SEED is set. `history` adds two months for the screens; any other value
-/// gives only the day that Tools/check-simulator.py checks, because it counts every workout file.
+/// and only when the variable SILLAGE_SEED is set. `history` gives the day that Tools/check-simulator.py checks and
+/// two months around it, then makes an export in every format; `report` only makes the PDF again, in the language of
+/// the app; any other value gives only the checked day.
 @MainActor
 enum Seed {
     private static let mode = ProcessInfo.processInfo.environment["SILLAGE_SEED"]
@@ -25,18 +27,54 @@ enum Seed {
         for metric in Metric.quantities where !HealthReader.quantities.contains(where: { $0.metric == metric }) { print("seed: unknown here:", metric.name) }
         for kind in EventKind.all where !HealthReader.events.contains(where: { $0.kind == kind }) { print("seed: unknown here:", kind.name) }
         let store = Exporter.shared.store
+        UserDefaults.standard.removeObject(forKey: SeedMark.key)
+        defer { UserDefaults.standard.set(mode, forKey: SeedMark.key) }
+        if mode == "report" { return await export([.pdf], to: "report", reader: HealthReader(store: store)) }
         do {
             try await store.requestAuthorization(toShare: types, read: HealthReader.readTypes)
             try await write(store)
             if mode == "history" { try await writeHistory(store) }
             await Exporter.shared.authorize()
             try Data(await HealthReader(store: store).undetermined().joined(separator: ", ").utf8).write(to: Folder.own.root.appending(path: "undetermined"))
+            if mode == "history" { await exports(HealthReader(store: store)) }
             try Data("done".utf8).write(to: Folder.own.root.appending(path: "done"))
         } catch {
             try? FileManager.default.createDirectory(at: Folder.own.root, withIntermediateDirectories: true)
             try? Data("\(error)".utf8).write(to: Folder.own.root.appending(path: "done"))
         }
     }
+
+    // MARK: - Exports
+
+    /// In `exports`, next to the files of the sync: 30 days in each format, then small steps of the checked day and one workout.
+    private static func exports(_ reader: HealthReader) async {
+        for format in ExportFormat.allCases { await export([format], to: format.rawValue, reader: reader) }
+        let day = Calendar.current.startOfDay(for: .now.addingTimeInterval(-2 * 86400)), next = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? .now
+        let measures = ["heart_rate", "step_count", "sleep_analysis", "resting_heart_rate"]
+        await export([.csv, .json], to: "minute", reader: reader) { ($0.from, $0.to, $0.grain, $0.measures) = (day, next, .minute, measures) }
+        await export([.xlsx, .json], to: "raw", reader: reader) { ($0.from, $0.to, $0.grain, $0.measures) = (day, next, .raw, measures) }
+        let run = try? await reader.summaries(from: day, to: next).first { $0.sport == "Running" }?.id
+        await export([.pdf, .gpx, .fit, .csv], to: "workout", reader: reader) { ($0.from, $0.measures, $0.workouts) = (.distantPast, [], [run].compactMap { $0 }) }
+    }
+
+    private static func export(_ formats: [ExportFormat], to name: String, reader: HealthReader, _ change: (inout ExportRequest) -> Void = { _ in }) async {
+        let folder = Folder.own.root.appending(path: "exports").appending(path: name), manager = FileManager.default, start = Date.now
+        try? manager.removeItem(at: folder)
+        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        for format in formats {
+            var form = ExportForm()
+            form.format = format
+            var request = form.request()
+            change(&request)
+            do {
+                for file in try await ExportService.run(request, reader: reader) { try manager.copyItem(at: file, to: folder.appending(path: file.lastPathComponent)) }
+            } catch { try? Data("\(format.rawValue): \(error)".utf8).write(to: folder.appending(path: "error-\(format.rawValue).txt")) }
+        }
+        let log = Folder.own.root.appending(path: "exports").appending(path: "times.txt"), line = "\(name): \(Int(Date.now.timeIntervalSince(start).rounded())) s\n"
+        try? ((try? String(contentsOf: log, encoding: .utf8)) ?? "").appending(line).write(to: log, atomically: true, encoding: .utf8)
+    }
+
+    // MARK: - Data
 
     private static func write(_ store: HKHealthStore) async throws {
         let perMinute = HKUnit.count().unitDivided(by: .minute())
@@ -96,6 +134,7 @@ enum Seed {
             guard let day = calendar.date(byAdding: .day, value: -42 + index * 7 / 2, to: checked) else { continue }
             let activity: HKWorkoutActivityType = index % 6 == 2 ? .cycling : index % 6 == 5 ? .traditionalStrengthTraining : .running
             let minutes = activity == .cycling ? 75.0 : activity == .running ? Double(30 + 3 * index) : 45, start = day.addingTimeInterval(17.5 * 3600)
+            var metres = 0.0
             var w = Workout(id: UUID(), activity: Int(activity.rawValue), start: start, end: start.addingTimeInterval(minutes * 60),
                             duration: minutes * 60, timeZone: calendar.timeZone, sourceName: "")
             (w.isIndoor, w.activeEnergy) = (activity == .traditionalStrengthTraining, minutes * (activity == .traditionalStrengthTraining ? 6 : 11))
@@ -107,7 +146,16 @@ enum Seed {
                 if activity == .traditionalStrengthTraining { continue }
                 let speed = (activity == .cycling ? 7.8 : 2.9 + 0.02 * Double(index)) * (1 - 0.06 * hills)
                 w.distances.append(Reading(from, from.addingTimeInterval(10), speed * 10))
-                if activity == .running { w.steps.append(Reading(from, from.addingTimeInterval(10), 28)) }
+                if activity == .running {
+                    w.steps.append(Reading(from, from.addingTimeInterval(10), 28))
+                    // Around a hill, on a way that is not a circle.
+                    for part in stride(from: 0.0, to: 10, by: 2) {
+                        let turn = (metres + speed * part) / 520, far = 480 + 70 * sin(3 * turn)
+                        w.route.append(RoutePoint(time: from.addingTimeInterval(part), latitude: 47.0502 + far * sin(turn) / 111_195,
+                                                  longitude: 8.3093 + far * cos(turn) / 75_760, altitude: 520 + 35 * sin(turn), horizontalAccuracy: 4, speed: speed))
+                    }
+                }
+                metres += speed * 10
             }
             try await save(w, moved: 0, store)
         }
@@ -152,6 +200,16 @@ enum Seed {
                        horizontalAccuracy: 4, verticalAccuracy: 3, course: 0, speed: $0.speed ?? -1, timestamp: $0.time + moved)
         })
         try await route.finishRoute(with: saved, metadata: nil)
+    }
+}
+
+/// Tells the test of the screens that the data and the exports are there.
+struct SeedMark: View {
+    static let key = "seeded"
+    @AppStorage(SeedMark.key) private var seeded = ""
+
+    var body: some View {
+        if Seed.isOn, !seeded.isEmpty { Text(verbatim: seeded).font(.system(size: 1)).opacity(0.02).accessibilityIdentifier("seeded") }
     }
 }
 #endif

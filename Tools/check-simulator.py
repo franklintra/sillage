@@ -1,18 +1,26 @@
 #!/usr/bin/env -S uv run --quiet --script
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fitparse==1.2.0", "garmin-fit-sdk"]
+# dependencies = ["fitparse==1.2.0", "garmin-fit-sdk", "openpyxl==3.1.5", "pypdf>=6", "pypdfium2>=5", "pillow>=11", "gpxpy==1.6.2"]
 # ///
 """Checks the files that the app wrote in the simulator from the data of App/Seed.swift.
 
-Usage: Tools/check-simulator.py FOLDER     (Library/Application Support/Waiting of the app)
+Usage: Tools/check-simulator.py FOLDER [PICTURES]
+FOLDER is Library/Application Support/Waiting of the app: the files of the sync, and the exports in `exports`.
+The pages of the PDFs go to PICTURES as PNG files.
 """
+import csv
+import datetime as dt
 import json
 import sys
 from pathlib import Path
 
+import gpxpy
+import pypdfium2
 from fitparse import FitFile
 from garmin_fit_sdk import Decoder, Stream
+from openpyxl import load_workbook
+from pypdf import PdfReader
 
 folder = Path(sys.argv[1])
 bad = 0
@@ -28,7 +36,10 @@ def check(what, got, want, near=0.0):
 if (folder / "undetermined").exists():
     print("measures without an answer to the permission:", (folder / "undetermined").read_text() or "none")
 check("the run ended", (folder / "done").read_text(), "done")
-files = sorted((folder / "Workouts").glob("*.fit"))
+# The day that the seed fills with round numbers is the one with the swim. The other days are for the screens.
+every = sorted((folder / "Workouts").glob("*.fit"))
+checked = next(f.name[:10] for f in every if "Swimming" in f.name)
+files = [f for f in every if f.name.startswith(checked)]
 check("workouts", [f.name[18:].rsplit("-", 1)[0] for f in files], ["Running", "Swimming", "Strength Training"])
 data = {}
 for f in files:
@@ -57,12 +68,112 @@ check("swim pool", swim["session"][0]["pool_length"], 50.0, 0.01)
 check("strap heart", data["Strength Training"]["session"][0]["avg_heart_rate"], 110)
 
 days = {p.stem: {m["name"]: m for m in json.loads(p.read_text())["data"]["metrics"]} for p in (folder / "Metrics").glob("*.json")}
-day = days[files[0].name[:10]]
+day = days[checked]
 print("measures:", {k: len(v["data"]) for k, v in day.items()})
 check("vo2", day["vo2_max"]["data"][0]["qty"], 51.5, 1e-6)
 check("resting", day["resting_heart_rate"]["data"][0]["qty"], 48.0, 1e-6)
 check("oxygen, in percent", day["blood_oxygen_saturation"]["data"][0]["qty"], 97.0, 1e-6)
 check("steps", sum(e["qty"] for e in day["step_count"]["data"]), 6000.0, 1)
 check("sleep", sorted((e["value"], round(e["qty"], 2)) for e in day["sleep_analysis"]["data"]), [("awake", 0.1), ("core", 2.0), ("deep", 1.0), ("rem", 1.9)])
+
+# The exports: the same numbers in each format, and the same as in the files of the sync.
+exports = folder / "exports"
+
+
+def found(name, pattern):
+    return sorted((exports / name).glob(pattern))
+
+
+def table(path):
+    with open(path, encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def pdf(name):
+    path = next(iter(found(name, "*.pdf")), None)
+    if path is None:
+        check(f"{name}: a PDF", None, "one")
+        return [], ""
+    pages = [page.extract_text() for page in PdfReader(path).pages]
+    if len(sys.argv) > 2:
+        pictures = Path(sys.argv[2])
+        pictures.mkdir(parents=True, exist_ok=True)
+        for number, page in enumerate(pypdfium2.PdfDocument(path), 1):
+            page.render(scale=1.7).to_pil().save(pictures / f"{name}-{number:02}.png")
+    return pages, "\n".join(pages).replace("\xa0", " ").replace("\u202f", " ")
+
+
+def near(what, got, want, by):
+    check(what, None if got in (None, "") else float(got), float(want), by)
+
+
+if exports.exists():
+    for path in exports.rglob("error-*"):
+        check(path.relative_to(exports), path.read_text(), "no error")
+    steps = {d: sum(e["qty"] for e in m["step_count"]["data"]) for d, m in days.items() if "step_count" in m}
+
+    rows = {r["Date"]: r for r in table(found("csv", "measures.csv")[0])}
+    print("CSV columns:", list(rows[checked]))
+    check("CSV days", len(rows), 30)
+    for name, column, want, by in [("steps", "Steps", 6000, 1), ("resting", "Resting heart rate (/min)", 48, 0.01), ("vo2", "VO2 max (ml/(kg·min))", 51.5, 0.01),
+                                   ("sleep", "Sleep (h)", 4.9, 0.01)]:
+        near(f"CSV {name}", rows[checked][column], want, by)
+    off = {d: (r["Steps"], steps.get(d)) for d, r in rows.items() if abs(float(r["Steps"] or 0) - steps.get(d, 0)) > 1}
+    check("CSV steps of each day are those of the sync", off, {})
+
+    book = load_workbook(found("xlsx", "*.xlsx")[0])
+    check("Excel sheets", book.sheetnames, ["Summary", "Workouts", "Measures"])
+    lines = [[c.value for c in row] for row in book["Measures"].iter_rows()]
+    check("Excel columns are those of the CSV", lines[0], list(rows[checked]))
+    at = next(line for line in lines if isinstance(line[0], dt.datetime) and f"{line[0]:%Y-%m-%d}" == checked)
+    check("Excel day is that of the CSV", [v for v in at[1:]], [float(v) if v else None for v in list(rows[checked].values())[1:]])
+    sessions = {row[2].value: row for row in book["Workouts"].iter_rows(min_row=2) if f"{row[0].value:%Y-%m-%d}" == checked}
+    check("Excel workouts", sorted(sessions), ["Running", "Strength Training", "Swimming"])
+    near("Excel run, km", sessions["Running"][5].value, 5.4, 0.001)
+    near("Excel run, heart rate", sessions["Running"][9].value, 140, 1)
+    near("Excel run, kcal", sessions["Running"][11].value, 400, 1)
+
+    data = json.loads(found("json", "*.json")[0].read_bytes())["data"]
+    metrics = {m["name"]: m for m in data["metrics"]}
+    near("JSON steps", next(e["qty"] for e in metrics["step_count"]["data"] if e["date"].startswith(checked)), 6000, 1)
+    check("JSON workouts are those of the CSV", len(data["workouts"]), len(table(found("csv", "workouts.csv")[0])))
+    text = found("markdown", "*.md")[0].read_text()
+    check("Markdown day", f"| {checked} | " in text, True)
+
+    for name, kind in [("gpx", "gpx"), ("workout", "gpx")]:
+        for path in found(name, f"*.{kind}"):
+            track = gpxpy.parse(path.read_text()).tracks[0]
+            check(f"{path.name}: points", sum(len(s.points) for s in track.segments) > 500, True)
+    near("GPX of the run, m", gpxpy.parse(found("workout", "*.gpx")[0].read_text()).length_2d(), 5400, 10)
+    check("TCX files", len(found("tcx", "*.tcx")), len(data["workouts"]))
+    check("FIT files", len(found("fit", "*.fit")), len(data["workouts"]))
+    for path in found("fit", f"{checked}*.fit") + found("workout", "*.fit"):
+        twin = folder / "Workouts" / path.name
+        check(f"{path.name}: the bytes of the sync", twin.exists() and path.read_bytes() == twin.read_bytes(), True)
+
+    near("minutes of steps", sum(float(r["Steps"]) for r in table(found("minute", "step_count.csv")[0])), 6000, 1)
+    near("minutes asleep", sum(float(r["Sleep (h)"]) for r in table(found("minute", "sleep_analysis.csv")[0])), 4.9, 0.01)
+    raw = {m["name"]: m["data"] for m in json.loads(found("raw", "*.json")[0].read_bytes())["data"]["metrics"]}
+    check("raw sleep", sorted(e["value"] for e in raw["sleep_analysis"]), ["awake", "core", "deep", "rem"])
+    check("raw sources", all(e["source"] for entries in raw.values() for e in entries), True)
+
+    pages, text = pdf("pdf")
+    print("PDF pages:", len(pages))
+    whole = [float(r["Steps"]) for d, r in rows.items() if r["Steps"] and d != max(rows)]
+    check("PDF pages", len(pages) >= 5, True)
+    for what in ["Resting heart rate", "These numbers come from Apple Health", f"{sum(whole) / len(whole):,.0f}", "5.40 km", "30:00", f"Page 1 of {len(pages)}"]:
+        check(f"PDF holds {what!r}", what in text, True)
+    pages, text = pdf("workout")
+    check("PDF of a workout: pages", len(pages), 1)
+    for what in ["Running", "5.40 km", "5:33 /km", "400 kcal", "140", "Heart rate zones", "Splits"]:
+        check(f"PDF of a workout holds {what!r}", what in text, True)
+    if (exports / "report").exists():
+        pages, text = pdf("report")
+        for what in ["Fréquence cardiaque au repos", "Course à pied", "5,40 km", f"Page 1 sur {len(pages)}"]:
+            check(f"PDF in French holds {what!r}", what in text, True)
+        for what in ["Average", "Heart rate", "Running", "Lowest", "Workouts"]:
+            check(f"PDF in French has no {what!r}", what in text, False)
+else:
+    check("the exports", "missing", "there")
 print("FAILED" if bad else "the export is right")
 sys.exit(bool(bad))

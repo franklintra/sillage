@@ -16,6 +16,7 @@ struct SillageApp: App {
             RootView()
                 .environment(exporter)
                 #if DEBUG
+                .overlay(alignment: .bottom) { SeedMark() }
                 .task { await Seed.runIfAsked() }
                 #endif
         }
