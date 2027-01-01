@@ -161,7 +161,6 @@ struct HealthReader: Sendable {
     // MARK: - Measures of a day
 
     func day(_ start: Date, _ end: Date, zone: TimeZone, without off: Set<String>) async throws -> DayFile {
-        let range = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
         // A few at a time: HealthKit answers a hundred queries at once more slowly than in turn.
         var series: [DayFile.Series] = []
         let quantities = Self.quantities.filter { !off.contains($0.metric.name) }
@@ -172,12 +171,12 @@ struct HealthReader: Sendable {
                 work.append {
                     let data = metric.kind == .sum
                         ? try await minutes(metric, type, unit, start, end, zone)
-                        : try await values(metric, type, unit, range, zone)
+                        : try await values(metric, type, unit, start, end, zone)
                     return .init(name: metric.name, units: metric.unit, data: data)
                 }
             }
             for (kind, type) in events {
-                work.append { .init(name: kind.name, units: kind == .sleep ? "stage" : "event", data: try await self.events(kind, type, range, zone)) }
+                work.append { .init(name: kind.name, units: kind == .sleep ? "stage" : "event", data: try await self.events(kind, type, start, end, zone)) }
             }
             var next = 0
             while next < min(8, work.count) { group.addTask(operation: work[next]); next += 1 }
@@ -204,18 +203,23 @@ struct HealthReader: Sendable {
         return entries
     }
 
-    private func values(_ metric: Metric, _ type: HKQuantityType, _ unit: HKUnit, _ range: NSPredicate, _ zone: TimeZone) async throws -> [Entry] {
+    /// A reading belongs to the day when it starts.
+    private static func startsIn(_ start: Date, _ end: Date) -> NSPredicate {
+        HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+    }
+
+    private func values(_ metric: Metric, _ type: HKQuantityType, _ unit: HKUnit, _ start: Date, _ end: Date, _ zone: TimeZone) async throws -> [Entry] {
         let samples = try await HKSampleQueryDescriptor(
-            predicates: [.quantitySample(type: type, predicate: range)], sortDescriptors: [SortDescriptor(\.startDate)]
+            predicates: [.quantitySample(type: type, predicate: Self.startsIn(start, end))], sortDescriptors: [SortDescriptor(\.startDate)]
         ).result(for: store)
         return samples.map {
             Entry(date: $0.startDate, end: $0.endDate, qty: $0.quantity.doubleValue(for: unit) * metric.factor, source: $0.sourceRevision.source.name, zone: zone)
         }
     }
 
-    private func events(_ kind: EventKind, _ type: HKCategoryType, _ range: NSPredicate, _ zone: TimeZone) async throws -> [Entry] {
+    private func events(_ kind: EventKind, _ type: HKCategoryType, _ start: Date, _ end: Date, _ zone: TimeZone) async throws -> [Entry] {
         let samples = try await HKSampleQueryDescriptor(
-            predicates: [.categorySample(type: type, predicate: range)], sortDescriptors: [SortDescriptor(\.startDate)]
+            predicates: [.categorySample(type: type, predicate: Self.startsIn(start, end))], sortDescriptors: [SortDescriptor(\.startDate)]
         ).result(for: store)
         return samples.map {
             Entry(date: $0.startDate, end: $0.endDate, qty: $0.endDate.timeIntervalSince($0.startDate) / 3600,

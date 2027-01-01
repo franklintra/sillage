@@ -1,0 +1,26 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSHealthShareUsageDescription": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sillage lit tes séances et tes mesures pour les écrire dans le dossier que tu choisis. Rien n’est envoyé ailleurs."
+          }
+        }
+      }
+    },
+    "NSHealthUpdateUsageDescription": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seule la version de test écrit des données inventées, pour vérifier l’export."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

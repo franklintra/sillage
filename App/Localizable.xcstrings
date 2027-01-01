@@ -1,0 +1,246 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "A change applies to the next days that are written.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un changement vaut pour les prochains jours écrits."
+          }
+        }
+      }
+    },
+    "All past days are written": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les jours passés sont écrits"
+          }
+        }
+      }
+    },
+    "Allow Apple Health": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser Apple Santé"
+          }
+        }
+      }
+    },
+    "Choose a folder in iCloud Drive to find the files on your computer. Workouts are FIT files, and each day of measures is a JSON file.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisis un dossier dans iCloud Drive pour retrouver les fichiers sur ton ordinateur. Les séances sont des fichiers FIT, et chaque jour de mesures est un fichier JSON."
+          }
+        }
+      }
+    },
+    "Chosen": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisi"
+          }
+        }
+      }
+    },
+    "Folder": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier"
+          }
+        }
+      }
+    },
+    "Going back in time: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour en arrière : %@"
+          }
+        }
+      }
+    },
+    "In this app": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans l’app"
+          }
+        }
+      }
+    },
+    "Last export": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernier export"
+          }
+        }
+      }
+    },
+    "Measures": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesures"
+          }
+        }
+      }
+    },
+    "Not yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore"
+          }
+        }
+      }
+    },
+    "Past days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jours passés"
+          }
+        }
+      }
+    },
+    "Sillage has no server and makes no network call. iOS keeps Apple Health closed while the iPhone is locked, so the files follow when you unlock it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sillage n’a pas de serveur et ne se connecte jamais au réseau. iOS ferme Apple Santé quand l’iPhone est verrouillé, donc les fichiers suivent au déverrouillage."
+          }
+        }
+      }
+    },
+    "Sillage reads Apple Health and writes each workout and each day in a folder of your choice. New data follows on its own.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sillage lit Apple Santé et écrit chaque séance et chaque jour dans le dossier de ton choix. Les nouvelles données suivent toutes seules."
+          }
+        }
+      }
+    },
+    "The files that did not change stay as they are.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les fichiers qui n’ont pas changé restent tels quels."
+          }
+        }
+      }
+    },
+    "The first export takes a while. Keep the app open, or let it go on when the iPhone charges.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le premier export prend du temps. Garde l’app ouverte, ou laisse-la continuer pendant la charge de l’iPhone."
+          }
+        }
+      }
+    },
+    "The folder cannot be opened. Choose it again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dossier ne s’ouvre pas. Choisis-le à nouveau."
+          }
+        }
+      }
+    },
+    "The iPhone was locked. The export goes on at the next unlock.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’iPhone était verrouillé. L’export reprend au prochain déverrouillage."
+          }
+        }
+      }
+    },
+    "Workouts": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Séances"
+          }
+        }
+      }
+    },
+    "Write every file again?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réécrire tous les fichiers ?"
+          }
+        }
+      }
+    },
+    "Write everything again": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout réécrire"
+          }
+        }
+      }
+    },
+    "Writing the last days": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des derniers jours"
+          }
+        }
+      }
+    },
+    "Writing workouts: %lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écriture des séances : %lld"
+          }
+        }
+      }
+    },
+    "Your health data, as files you own": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes données de santé, dans tes propres fichiers"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

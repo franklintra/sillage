@@ -52,8 +52,10 @@ def catalog(texts):
 
 code = "\n".join(p.read_text() for p in (ROOT / "App").glob("*View.swift"))
 used = set(re.findall(r'(?:Text|Label|Button|LabeledContent|navigationTitle|progress|confirmationDialog)\("((?:[^"\\]|\\.)*)"', code))
+used |= {text for pair in re.findall(r'\? "([^"]+)" : "([^"]+)"', code) for text in pair}
 used |= set(re.findall(r'case \.\w+: "((?:[^"\\]|\\.)*)"', code))
 used = {re.sub(r"\\\(day\)", "%@", re.sub(r"\\\(count\)", "%lld", u)) for u in used}
+used.discard("Sillage")     # the name of the app is the same everywhere
 missing = sorted(u for u in used if u not in FRENCH and not u.startswith("\\("))
 unused = sorted(k for k in FRENCH if k not in used)
 if missing or unused:
