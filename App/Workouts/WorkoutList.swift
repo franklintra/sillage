@@ -41,13 +41,20 @@ final class WorkoutList {
     var request: Request { Request(filter: filter, version: version) }
 
     func load(_ store: HKHealthStore) async {
+        let reader = HealthReader(store: store)
         do {
-            let found = try await HealthReader(store: store).summaries()
-            choices = await Self.choices(found)
-            (all, isEmpty, problem) = (found, found.isEmpty, nil)
-            version += 1
+            // A heart rate that an app did not tie to its workout takes a query: the first time, the list does not wait for the old ones.
+            if version == 0 { await show(try await reader.summaries(heartFrom: .now.addingTimeInterval(-60 * 86400))) }
+            await show(try await reader.summaries())
         } catch is CancellationError {
         } catch { problem = WorkoutProblem(error) }
+    }
+
+    private func show(_ found: [WorkoutSummary]) async {
+        guard found != all || version == 0 else { return problem = nil }
+        choices = await Self.choices(found)
+        (all, isEmpty, problem) = (found, found.isEmpty, nil)
+        version += 1
     }
 
     func arrange() async {
@@ -60,7 +67,14 @@ final class WorkoutList {
         Choices(
             sports: Set(all.map(\.sport)).sorted { SportStyle.name($0).localizedStandardCompare(SportStyle.name($1)) == .orderedAscending },
             sources: Set(all.map(\.source)).sorted { $0.localizedStandardCompare($1) == .orderedAscending },
-            years: Set(all.map { Calendar.current.component(.year, from: $0.start) }).sorted(by: >))
+            years: Set(all.compactMap { month($0, .current).map { Calendar.current.component(.year, from: $0) } }).sorted(by: >))
+    }
+
+    /// The month on the clock of the place where the workout was, as its page shows it.
+    private nonisolated static func month(_ workout: WorkoutSummary, _ calendar: Calendar) -> Date? {
+        var there = calendar
+        there.timeZone = workout.timeZone
+        return calendar.date(from: there.dateComponents([.era, .year, .month], from: workout.start))
     }
 
     private nonisolated static func months(_ all: [WorkoutSummary], _ filter: WorkoutFilter) async -> [WorkoutMonth] {
@@ -71,19 +85,22 @@ final class WorkoutList {
             if Task.isCancelled { return [] }
             if let sport = filter.sport, workout.sport != sport { continue }
             if let source = filter.source, workout.source != source { continue }
-            guard let month = calendar.dateInterval(of: .month, for: workout.start)?.start else { continue }
+            guard let month = month(workout, calendar) else { continue }
             if let year = filter.year, calendar.component(.year, from: month) != year { continue }
-            let title = months.last?.id == month ? months[months.count - 1].title : month.formatted(.dateTime.month(.wide).year())
+            // Across time zones, the newest first is not always the latest month first.
+            let known = months.lastIndex { $0.id == month }
+            let title = known.map { months[$0].title } ?? month.formatted(.dateTime.month(.wide).year())
             if !words.isEmpty {
                 let name = names[workout.sport] ?? SportStyle.name(workout.sport)
                 names[workout.sport] = name
                 let text = "\(name) \(workout.source) \(title)"
                 guard words.allSatisfy({ text.localizedStandardContains($0) }) else { continue }
             }
-            if months.last?.id != month { months.append(WorkoutMonth(id: month, title: title, workouts: [], duration: 0, distance: 0)) }
-            months[months.count - 1].workouts.append(workout)
-            months[months.count - 1].duration += workout.duration
-            months[months.count - 1].distance += workout.distance ?? 0
+            if known == nil { months.append(WorkoutMonth(id: month, title: title, workouts: [], duration: 0, distance: 0)) }
+            let index = known ?? months.count - 1
+            months[index].workouts.append(workout)
+            months[index].duration += workout.duration
+            months[index].distance += workout.distance ?? 0
         }
         return months
     }

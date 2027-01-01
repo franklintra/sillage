@@ -131,7 +131,7 @@ private struct WorkoutRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: SportStyle.name(workout.sport)).font(.headline)
                 numbers.font(.subheadline).monospacedDigit()
-                Text(verbatim: "\(workout.start.formatted(.dateTime.weekday().day().hour().minute())) · \(workout.source)")
+                Text(verbatim: "\(workout.start.formatted(Date.FormatStyle(timeZone: workout.timeZone).weekday().day().hour().minute())) · \(workout.source)")
                     .font(.footnote).foregroundStyle(.secondary).lineLimit(size.isAccessibilitySize ? nil : 1)
             }
         }

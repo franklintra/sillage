@@ -14,6 +14,8 @@ final class DashboardModel {
         /// What the person chose for the heart rate, 0 for nothing.
         var maximum: Double
         var resting: Double
+        /// How often the app came back to the screen. The numbers must not wait for the sync, which can stop or take hours.
+        var visit = 0
         var day = Calendar.current.startOfDay(for: .now)
     }
 
@@ -23,6 +25,8 @@ final class DashboardModel {
     private(set) var shown = DashboardRange.month
     private(set) var problem: Problem?
     private(set) var loaded: Key?
+    /// The cards are there. The training can follow later: it reads every workout.
+    private(set) var hasCards = false
     /// The last reading of each measure that has data. nil before the first look.
     private(set) var measures: [String: Date]?
 
@@ -32,9 +36,12 @@ final class DashboardModel {
         do {
             async let cards = Self.read(reader, key.range)
             async let training = TrainingData.read(reader, heart: HeartSettings.current(store))
-            let (new, sport) = try await (cards, training)
+            let new = try await cards
             try Task.checkCancellation()
-            (self.cards, self.training, shown, problem, loaded) = (new, sport, key.range, nil, key)
+            (self.cards, shown, problem, hasCards) = (new, key.range, nil, true)
+            let sport = try await training
+            try Task.checkCancellation()
+            (self.training, loaded) = (sport, key)
         } catch {
             // The view went away or asked for another range: what it shows stays right.
             guard !Task.isCancelled else { return }

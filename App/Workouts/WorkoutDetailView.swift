@@ -29,7 +29,7 @@ struct WorkoutDetailView: View {
         }
         .navigationTitle(detail.map { Text(verbatim: SportStyle.name($0.workout.sport.label)) } ?? Text("Workout"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if detail != nil { ToolbarItem(placement: .primaryAction) { WorkoutExportMenu(id: id, runner: runner) } } }
+        .toolbar { if let detail { ToolbarItem(placement: .primaryAction) { WorkoutExportMenu(id: id, hasRoute: !detail.workout.route.isEmpty, runner: runner) } } }
         .shares(runner)
         .task(id: id) { await load() }
         .onChange(of: scene) { _, now in if now == .active, problem != nil { Task { await load() } } }
@@ -118,10 +118,9 @@ private struct WorkoutFacts: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: min(width, 260)), alignment: .topLeading)], alignment: .leading, spacing: 16) {
                 ForEach(facts) { fact in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(fact.title).font(.caption).foregroundStyle(.secondary).minimumScaleFactor(0.75)
-                        Text(verbatim: fact.value).font(.title3.weight(.semibold)).monospacedDigit().minimumScaleFactor(0.7)
+                        Text(fact.title).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: fact.value).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    .lineLimit(1)
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -240,12 +239,12 @@ private struct WorkoutTable: View {
                 Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     number(row)
-                    if hasDistance { cell(row.distance > 0 ? distance(row.distance) : nil) }
-                    cell(WorkoutFormat.clock(row.duration))
-                    if hasRate { cell(rate.number(distance: row.distance, duration: row.duration)) }
-                    if hasHeart { cell(row.heartRate.map(WorkoutFormat.whole)) }
-                    if hasPower { cell(row.power.map { WorkoutFormat.measure($0, UnitPower.watts) }) }
-                    if hasClimb { cell(row.climb.map { WorkoutFormat.measure($0, UnitLength.meters) }) }
+                    if hasDistance { cell("Distance", row.distance > 0 ? distance(row.distance) : nil) }
+                    cell("Duration", WorkoutFormat.clock(row.duration))
+                    if hasRate { cell(rate.isPace ? "Pace" : "Speed", rate.number(distance: row.distance, duration: row.duration)) }
+                    if hasHeart { cell("Heart rate", row.heartRate.map(WorkoutFormat.whole)) }
+                    if hasPower { cell("Power", row.power.map { WorkoutFormat.measure($0, UnitPower.watts) }) }
+                    if hasClimb { cell("Climb", row.climb.map { WorkoutFormat.measure($0, UnitLength.meters) }) }
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -266,8 +265,10 @@ private struct WorkoutTable: View {
         }
     }
 
-    private func cell(_ text: String?) -> some View {
+    /// VoiceOver reads a line as a whole, so each number brings the name of its column.
+    private func cell(_ name: LocalizedStringResource, _ text: String?) -> some View {
         Text(verbatim: text ?? "–").frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityLabel(Text(verbatim: "\(String(localized: name)) \(text ?? "–")"))
     }
 
     private func heading(_ name: LocalizedStringKey, _ symbol: String) -> some View {

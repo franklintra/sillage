@@ -6,7 +6,10 @@ struct DashboardView: View {
     enum Page: Hashable { case measure(String), training, measures }
 
     @Environment(Exporter.self) private var exporter
+    @Environment(\.scenePhase) private var scene
     @State private var model = DashboardModel()
+    @State private var visit = 0
+    @State private var wasAway = false
     @State private var editing = false
     @AppStorage("dashboardRange") private var range = DashboardRange.month
     @AppStorage("dashboardCards") private var order = CardOrder()
@@ -14,7 +17,7 @@ struct DashboardView: View {
     @AppStorage(HeartSettings.maximumKey) private var maximum = 0.0
     @AppStorage(HeartSettings.restingKey) private var resting = 0.0
 
-    private var key: DashboardModel.Key { .init(range: range, lastRun: exporter.ledger.lastRun, maximum: maximum, resting: resting) }
+    private var key: DashboardModel.Key { .init(range: range, lastRun: exporter.ledger.lastRun, maximum: maximum, resting: resting, visit: visit) }
     private var names: [String] { order.visible.filter { $0 == CardOrder.training ? model.training != nil : model.cards[$0] != nil } }
 
     var body: some View {
@@ -49,10 +52,13 @@ struct DashboardView: View {
         }
         // On the stack, not on its first page: opening a card must not stop the reading.
         .task(id: key) { await model.load(key, store: exporter.store) }
+        .onChange(of: scene) { _, now in
+            if now == .background { wasAway = true } else if now == .active, wasAway { (wasAway, visit) = (false, visit + 1) }
+        }
     }
 
     @ViewBuilder private var content: some View {
-        if model.loaded == nil {
+        if !model.hasCards || model.loaded == nil && names.isEmpty {
             if model.problem == nil { ProgressView("Reading Apple Health").padding(.vertical, 80) }
         } else if model.cards.isEmpty && model.training == nil {
             ContentUnavailableView("No data yet", systemImage: "heart.text.clipboard",
@@ -69,7 +75,7 @@ struct DashboardView: View {
             }
             .buttonStyle(.plain)
         }
-        if model.loaded != nil {
+        if model.hasCards {
             NavigationLink(value: Page.measures) {
                 Label("All measures", systemImage: "list.bullet").frame(maxWidth: .infinity)
             }
