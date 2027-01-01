@@ -71,16 +71,6 @@
         }
       }
     },
-    "In this app": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dans l’app"
-          }
-        }
-      }
-    },
     "Last export": {
       "localizations": {
         "fr": {
@@ -177,6 +167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "L’iPhone était verrouillé. L’export reprend au prochain déverrouillage."
+          }
+        }
+      }
+    },
+    "To choose": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À choisir"
           }
         }
       }

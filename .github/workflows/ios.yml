@@ -81,7 +81,7 @@ jobs:
         run: |
           xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/shots || true
           xcrun simctl spawn "$SIM" log show --last 15m --predicate 'process == "Sillage"' --style compact 2>/dev/null | grep -iE 'error|exception' | head -20 || true
-          folder=$(xcrun simctl get_app_container "$SIM" org.tranie.sillage data)/Documents
+          folder=$(xcrun simctl get_app_container "$SIM" org.tranie.sillage data)/Library/Application\ Support/Waiting
           ditto "$folder" build/export
           find build/export -type f | wc -l
           Tools/check-simulator.py build/export

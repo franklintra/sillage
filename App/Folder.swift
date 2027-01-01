@@ -1,7 +1,7 @@
 import Foundation
 
-/// Where the files go: a folder the person chose, in iCloud Drive or elsewhere, or else the app's
-/// own folder, which the Files app shows.
+/// Where the files go: a folder the person chose, in iCloud Drive or elsewhere. Until then, they wait
+/// in the app, where the Files app does not show them.
 struct Folder: Sendable {
     private static let key = "folder"
 
@@ -35,8 +35,10 @@ struct Folder: Sendable {
 
     func close() { if scoped { root.stopAccessingSecurityScopedResource() } }
 
-    /// The app's own folder, where the files wait until the person chooses one.
-    static let own = Folder(root: URL.documentsDirectory, scoped: false)
+    /// Where the files wait until the person chooses a folder.
+    static let own = Folder(root: URL.applicationSupportDirectory.appending(path: "Waiting"), scoped: false)
+    /// Where version 0.1 kept them, in sight of the Files app.
+    static let former = Folder(root: URL.documentsDirectory, scoped: false)
     var isOwn: Bool { !scoped }
 
     /// It never reads the old file: one that is only in iCloud would be downloaded for nothing.

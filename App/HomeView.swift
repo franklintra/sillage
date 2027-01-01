@@ -14,7 +14,7 @@ struct HomeView: View {
                 Section {
                     Button { choosing = true } label: {
                         LabeledContent {
-                            Text(exporter.folderChosen ? "Chosen" : "In this app").foregroundStyle(.secondary)
+                            Text(exporter.folderChosen ? "Chosen" : "To choose").foregroundStyle(.secondary)
                         } label: { Label("Folder", systemImage: "folder") }
                     }
                     .foregroundStyle(.primary)

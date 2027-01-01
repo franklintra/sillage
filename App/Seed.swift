@@ -27,10 +27,11 @@ enum Seed {
             try await store.requestAuthorization(toShare: types, read: HealthReader.readTypes)
             try await write(store)
             await Exporter.shared.authorize()
-            try Data(await HealthReader(store: store).undetermined().joined(separator: ", ").utf8).write(to: .documentsDirectory.appending(path: "undetermined"))
-            try Data("done".utf8).write(to: .documentsDirectory.appending(path: "done"))
+            try Data(await HealthReader(store: store).undetermined().joined(separator: ", ").utf8).write(to: Folder.own.root.appending(path: "undetermined"))
+            try Data("done".utf8).write(to: Folder.own.root.appending(path: "done"))
         } catch {
-            try? Data("\(error)".utf8).write(to: .documentsDirectory.appending(path: "done"))
+            try? FileManager.default.createDirectory(at: Folder.own.root, withIntermediateDirectories: true)
+            try? Data("\(error)".utf8).write(to: Folder.own.root.appending(path: "done"))
         }
     }
 

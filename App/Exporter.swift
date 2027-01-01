@@ -195,14 +195,19 @@ final class Exporter {
     /// Into the chosen folder, what was written before there was one. The app keeps nothing.
     private func moveOut(_ folder: Folder) throws {
         guard !folder.isOwn else { return }
-        for part in ["Workouts", "Metrics"] {
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: Folder.own.root.appending(path: part).path)) ?? []
-            for name in names where name.hasSuffix(".fit") || name.hasSuffix(".json") {
-                try Task.checkCancellation()
-                let path = part + "/" + name
-                try folder.write(try Data(contentsOf: Folder.own.root.appending(path: path)), to: path)
-                ledger.onPhone.insert(path)
-                try Folder.own.remove(path)
+        for old in [Folder.own, Folder.former] {
+            for part in ["Workouts", "Metrics"] {
+                let place = old.root.appending(path: part)
+                guard let names = try? FileManager.default.contentsOfDirectory(atPath: place.path) else { continue }
+                for name in names where name.hasSuffix(".fit") || name.hasSuffix(".json") {
+                    try Task.checkCancellation()
+                    let path = part + "/" + name
+                    try folder.write(try Data(contentsOf: old.root.appending(path: path)), to: path)
+                    ledger.onPhone.insert(path)
+                    try old.remove(path)
+                }
+                // rmdir refuses a folder that still holds something.
+                rmdir(place.path)
             }
         }
         try save()

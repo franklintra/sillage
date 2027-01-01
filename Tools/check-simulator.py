@@ -5,7 +5,7 @@
 # ///
 """Checks the files that the app wrote in the simulator from the data of App/Seed.swift.
 
-Usage: Tools/check-simulator.py FOLDER     (the Documents folder of the app)
+Usage: Tools/check-simulator.py FOLDER     (Library/Application Support/Waiting of the app)
 """
 import json
 import sys

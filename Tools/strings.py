@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FRENCH = {
     "Chosen": "Choisi",
-    "In this app": "Dans l’app",
+    "To choose": "À choisir",
     "Folder": "Dossier",
     "Measures": "Mesures",
     "Waiting for iCloud": "En attente d’iCloud",
