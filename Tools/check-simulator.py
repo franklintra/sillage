@@ -76,6 +76,12 @@ check("oxygen, in percent", day["blood_oxygen_saturation"]["data"][0]["qty"], 97
 check("steps", sum(e["qty"] for e in day["step_count"]["data"]), 6000.0, 1)
 check("sleep", sorted((e["value"], round(e["qty"], 2)) for e in day["sleep_analysis"]["data"]), [("awake", 0.1), ("core", 2.0), ("deep", 1.0), ("rem", 1.9)])
 
+# The seed plays an update that adds three measures after the history, with the heart rate variability turned off since.
+flow = {d: m["menstrual_flow"]["data"][0] for d, m in days.items() if "menstrual_flow" in m}
+if flow:
+    check("days that the update completed", [(e["value"], e["cycle_start"]) for _, e in sorted(flow.items())], [("1", True)] + [("1", False)] * 4 + [("5", False)])
+    check("they keep what they had", all({"heart_rate_variability", "step_count", "sleep_analysis"} <= set(days[d]) for d in flow), True)
+
 # The exports: the same numbers in each format, and the same as in the files of the sync.
 exports = folder / "exports"
 
@@ -116,7 +122,8 @@ if exports.exists():
     print("CSV columns:", list(rows[checked]))
     check("CSV days", len(rows), 30)
     for name, column, want, by in [("steps", "Steps", 6000, 1), ("resting", "Resting heart rate (/min)", 48, 0.01), ("vo2", "VO2 max (ml/(kg·min))", 51.5, 0.01),
-                                   ("sleep", "Sleep (h)", 4.9, 0.01)]:
+                                   ("sleep", "Sleep (h)", 4.9, 0.01), ("deep sleep", "Sleep: Deep sleep (h)", 1, 0.01), ("core sleep", "Sleep: Core sleep (h)", 2, 0.01),
+                                   ("REM sleep", "Sleep: REM sleep (h)", 1.9, 0.01), ("awake", "Sleep: Awake (h)", 0.1, 0.01)]:
         near(f"CSV {name}", rows[checked][column], want, by)
     off = {d: (r["Steps"], steps.get(d)) for d, r in rows.items() if abs(float(r["Steps"] or 0) - steps.get(d, 0)) > 1}
     check("CSV steps of each day are those of the sync", off, {})
@@ -152,7 +159,23 @@ if exports.exists():
         check(f"{path.name}: the bytes of the sync", twin.exists() and path.read_bytes() == twin.read_bytes(), True)
 
     near("minutes of steps", sum(float(r["Steps"]) for r in table(found("minute", "step_count.csv")[0])), 6000, 1)
-    near("minutes asleep", sum(float(r["Sleep (h)"]) for r in table(found("minute", "sleep_analysis.csv")[0])), 4.9, 0.01)
+    near("minutes asleep", sum(float(r["Sleep (h)"]) for r in table(found("minute", "sleep_analysis.csv")[0]) if not r["Type"]), 4.9, 0.01)
+    near("minutes of deep sleep", sum(float(r["Sleep (h)"]) for r in table(found("minute", "sleep_analysis.csv")[0]) if r["Type"] == "Deep sleep"), 1, 0.01)
+
+    def total(rows, column):
+        return sum(float(r[column] or 0) for r in rows)
+
+    noted = table(found("events", "measures.csv")[0])
+    print("CSV columns of the events:", list(noted[0]))
+    for column, want in [("Menstrual flow", 5), ("Menstrual flow: unspecified", 5), ("Menstrual flow: cycle start", 1), ("Headache", 2), ("Headache: severe", 1), ("Headache: mild", 1)]:
+        near(f"events: {column}", total(noted, column), want, 0)
+    check("events: words of a state of mind", [r["State of mind, Details"] for r in noted if r["State of mind"]], ["calm, family, happy", "calm, work"])
+    check("events, every reading", sorted(r["Type"] for r in table(found("events-raw", "headache.csv")[0])), ["mild", "not present", "severe"])
+    pages, text = pdf("events")
+    last = dt.date.fromisoformat(checked) - dt.timedelta(1)
+    check("PDF of a period that is over: name", found("events", "*.pdf")[0].name, f"Health report {last - dt.timedelta(24)} {last}.pdf")
+    for what in ["5 of 25", "2 of 25", "unspecified (5)", "severe (1)", "calm (2)", "Deep"]:
+        check(f"PDF of events holds {what!r}", what in text, True)
     raw = {m["name"]: m["data"] for m in json.loads(found("raw", "*.json")[0].read_bytes())["data"]["metrics"]}
     check("raw sleep", sorted(e["value"] for e in raw["sleep_analysis"]), ["awake", "core", "deep", "rem"])
     check("raw sources", all(e["source"] for entries in raw.values() for e in entries), True)
@@ -163,6 +186,7 @@ if exports.exists():
     check("PDF pages", len(pages) >= 5, True)
     for what in ["Resting heart rate", "These numbers come from Apple Health", f"{sum(whole) / len(whole):,.0f}", "5.40 km", "30:00", f"Page 1 of {len(pages)}"]:
         check(f"PDF holds {what!r}", what in text, True)
+    check("PDF: the heart rate that is not tied to its workout", "40:00 – 110 110 210" in " ".join(text.split()), True)
     pages, text = pdf("workout")
     check("PDF of a workout: pages", len(pages), 1)
     for what in ["Running", "5.40 km", "5:33 /km", "400 kcal", "140", "Heart rate zones", "Splits"]:

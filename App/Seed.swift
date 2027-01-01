@@ -21,6 +21,7 @@ enum Seed {
         HKQuantityType(.runningGroundContactTime), HKQuantityType(.runningVerticalOscillation), HKQuantityType(.swimmingStrokeCount),
         HKQuantityType(.distanceSwimming), HKQuantityType(.restingHeartRate), HKQuantityType(.vo2Max), HKQuantityType(.oxygenSaturation),
         HKCategoryType(.sleepAnalysis), HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.bodyMass), HKQuantityType(.distanceCycling),
+        HKCategoryType(.menstrualFlow), HKCategoryType(.headache), .stateOfMindType(),
     ]
 
     static func runIfAsked() async {
@@ -36,7 +37,9 @@ enum Seed {
             try await store.requestAuthorization(toShare: types, read: HealthReader.readTypes)
             try await write(store)
             if mode == "history" { try await writeHistory(store) }
+            if mode == "history" { Exporter.shared.off = added }
             await Exporter.shared.authorize()
+            if mode == "history" { await update() }
             try Data(await HealthReader(store: store).undetermined().joined(separator: ", ").utf8).write(to: Folder.own.root.appending(path: "undetermined"))
             if mode == "history" { await exports(HealthReader(store: store)) }
             try Data("done".utf8).write(to: Folder.own.root.appending(path: "done"))
@@ -44,6 +47,17 @@ enum Seed {
             try? FileManager.default.createDirectory(at: Folder.own.root, withIntermediateDirectories: true)
             try? Data("\(error)".utf8).write(to: Folder.own.root.appending(path: "done"))
         }
+    }
+
+    private static let added: Set = ["menstrual_flow", "headache", "state_of_mind"]
+
+    /// As after an update that adds measures, for a person who turned another one off since: the past days get the first and keep the second.
+    private static func update() async {
+        UserDefaults.standard.set(HealthReader.asked.filter { !added.contains($0) }, forKey: "askedFor")
+        Exporter.shared.off = ["heart_rate_variability"]
+        await Exporter.shared.askForNew()
+        await Exporter.shared.sync()
+        Exporter.shared.off = []
     }
 
     // MARK: - Exports
@@ -55,6 +69,10 @@ enum Seed {
         let measures = ["heart_rate", "step_count", "sleep_analysis", "resting_heart_rate"]
         await export([.csv, .json], to: "minute", reader: reader) { ($0.from, $0.to, $0.grain, $0.measures) = (day, next, .minute, measures) }
         await export([.xlsx, .json], to: "raw", reader: reader) { ($0.from, $0.to, $0.grain, $0.measures) = (day, next, .raw, measures) }
+        // A period that is over, with what people note themselves.
+        let first = Calendar.current.date(byAdding: .day, value: -25, to: day) ?? day
+        await export([.csv, .json, .pdf], to: "events", reader: reader) { ($0.from, $0.to, $0.measures) = (first, day, added.sorted() + ["sleep_analysis"]) }
+        await export([.csv], to: "events-raw", reader: reader) { ($0.from, $0.to, $0.grain, $0.measures) = (first, day, .raw, added.sorted()) }
         let run = try? await reader.summaries(from: day, to: next).first { $0.sport == "Running" }?.id
         await export([.pdf, .gpx, .fit, .csv], to: "workout", reader: reader) { ($0.from, $0.measures, $0.workouts) = (.distantPast, [], [run].compactMap { $0 }) }
     }
@@ -93,9 +111,14 @@ enum Seed {
             one(.stepCount, .count(), 600, at(12), at(12.1)),
             stage(.asleepCore, 1, 3), stage(.asleepDeep, 3, 4), stage(.awake, 4, 4.1), stage(.asleepREM, 4.1, 6),
         ])
-        for sample in [Samples.run, Samples.swim, Samples.strap] {
-            try await save(sample, moved: day.addingTimeInterval(8 * 3600).timeIntervalSince(Samples.run.start), store)
-        }
+        let moved = day.addingTimeInterval(8 * 3600).timeIntervalSince(Samples.run.start)
+        for sample in [Samples.run, Samples.swim] { try await save(sample, moved: moved, store) }
+        // As WHOOP does it: the heart rate is there, and nothing ties it to the workout.
+        var strap = Samples.strap
+        let beats = strap.heartRate
+        strap.heartRate = []
+        try await save(strap, moved: moved, store)
+        try await store.save(beats.map { one(.heartRate, perMinute, $0.value, $0.start + moved) })
     }
 
     /// 60 days before the checked day, and the two days since. Made from waves, so each run gives the same numbers.
@@ -128,6 +151,19 @@ enum Seed {
                     time += hours
                 }
             }
+        }
+        func note(_ id: HKCategoryTypeIdentifier, _ value: Int, _ offset: Int, hours: Double = 0, _ metadata: [String: Any]? = nil) {
+            guard let start = calendar.date(byAdding: .day, value: offset, to: checked)?.addingTimeInterval(9 * 3600) else { return }
+            samples.append(HKCategorySample(type: HKCategoryType(id), value: value, start: start, end: start + hours * 3600, metadata: metadata))
+        }
+        // Five days without a level (1), then one that says "none" (5). A severe headache of one moment, a mild one of two hours, and none.
+        for offset in -20 ... -15 { note(.menstrualFlow, offset == -15 ? 5 : 1, offset, [HKMetadataKeyMenstrualCycleStart: offset == -20]) }
+        note(.headache, 4, -10)
+        note(.headache, 2, -5, hours: 2)
+        note(.headache, 1, -4)
+        for (offset, valence, labels, about) in [(-12, 0.5, [HKStateOfMind.Label.calm, .happy], [HKStateOfMind.Association.family]), (-8, -0.25, [.calm], [.work])] {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: checked) else { continue }
+            samples.append(HKStateOfMind(date: day.addingTimeInterval(20 * 3600), kind: .dailyMood, valence: valence, labels: labels, associations: about))
         }
         try await store.save(samples.filter { $0.endDate < .now })
 
