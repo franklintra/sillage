@@ -80,8 +80,12 @@ struct HomeView: View {
             case .history(let day): progress("Going back in time: \(day)")
             }
             if let problem = exporter.problem { Label(text(problem), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+            if let problem = exporter.askProblem {
+                Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(.orange)
+                Button("Allow Apple Health") { Task { await exporter.askForNew(); await exporter.sync() } }
+            }
         }
-        if !exporter.ledger.historyDone {
+        if !exporter.isPastDone {
             Section {
                 ProgressView(value: exporter.historyProgress) { Text("Past days") }
             } footer: {

@@ -52,6 +52,16 @@ struct Folder: Sendable {
         if let error = failure ?? problem { throw error }
     }
 
+    /// nil when there is no such file. One that is only in iCloud is downloaded, so ask only for a file that is about to change.
+    func read(_ path: String) throws -> Data? {
+        var problem: NSError?, result: Result<Data?, Error> = .success(nil)
+        NSFileCoordinator().coordinate(readingItemAt: root.appending(path: path), options: [], error: &problem) { url in
+            result = Result { do { return try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return nil } }
+        }
+        if let problem { throw problem }
+        return try result.get()
+    }
+
     enum Copy { case elsewhere, uploading, freed }
 
     /// Removes the copy on the phone of a file that iCloud has. The file itself stays in iCloud.

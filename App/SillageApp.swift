@@ -9,6 +9,8 @@ struct SillageApp: App {
     init() {
         Background.register()
         Exporter.shared.observe()
+        // Health data does not stay behind. No page shows the files of an export yet.
+        ExportService.clean()
     }
 
     var body: some Scene {
@@ -65,7 +67,7 @@ enum Background {
         // After a run that found the phone locked, soon: the data of a workout wait for it.
         soon.earliestBeginDate = .now.addingTimeInterval(Exporter.shared.problem == .locked ? 10 * 60 : 3 * 3600)
         try? BGTaskScheduler.shared.submit(soon)
-        guard !Exporter.shared.ledger.historyDone else { return }
+        guard !Exporter.shared.isPastDone else { return }
         let long = BGProcessingTaskRequest(identifier: history)
         long.requiresExternalPower = true
         try? BGTaskScheduler.shared.submit(long)

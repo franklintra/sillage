@@ -21,6 +21,8 @@ struct Ledger: Codable {
     var historyNext: String?                // next day to write, going back in time
     var historyFirst: String?               // the oldest day
     var historyDone = false
+    var added: Set<String> = []             // measures of an update that the past days still lack
+    var addedNext: String?                  // next day to complete with them, going back in time
     var days = 0                            // daily files written by the history
     var lastRun: Date?
     var lastDeepRun: Date?
@@ -42,6 +44,8 @@ struct Ledger: Codable {
         historyNext = read(.historyNext, nil)
         historyFirst = read(.historyFirst, nil)
         historyDone = read(.historyDone, false)
+        added = read(.added, [])
+        addedNext = read(.addedNext, nil)
         days = read(.days, 0)
         lastRun = read(.lastRun, nil)
         lastDeepRun = read(.lastDeepRun, nil)
@@ -57,6 +61,9 @@ final class Exporter {
 
     private(set) var phase = Phase.idle
     private(set) var problem: Problem?
+    /// Why the permission for the measures of an update could not be asked for. Apart from `problem`, which each run clears.
+    private(set) var askProblem: String?
+    private var isAsking = false
     private(set) var ledger = Ledger()
     private(set) var asked = UserDefaults.standard.bool(forKey: "asked")
     private(set) var folderChosen = Folder.isChosen
@@ -108,15 +115,22 @@ final class Exporter {
     /// the blood pressure, can stay without an answer: asking at every launch would bring the sheet back each time.
     func askForNew() async {
         let all = HealthReader.asked, known = Set(UserDefaults.standard.stringArray(forKey: "askedFor") ?? [])
-        guard asked, !known.isSuperset(of: all) else { return }
-        UserDefaults.standard.set(all, forKey: "askedFor")
-        try? await store.requestAuthorization(toShare: Self.shareTypes, read: HealthReader.readTypes)
-        guard !known.isSuperset(of: HealthReader.names) else { return }
-        // The past days were written without them.
-        current?.cancel()
-        await current?.value
-        (ledger.historyNext, ledger.historyFirst, ledger.historyDone, ledger.days) = (nil, nil, false, 0)
-        try? save()
+        // The sheet itself makes the app inactive and active again.
+        guard asked, !isAsking, !known.isSuperset(of: all) else { return }
+        isAsking = true
+        defer { isAsking = false }
+        do {
+            try await store.requestAuthorization(toShare: Self.shareTypes, read: HealthReader.readTypes)
+            askProblem = nil
+            let added = Set(HealthReader.names).subtracting(known)
+            if !added.isEmpty {
+                ledger.added.formUnion(added)
+                ledger.addedNext = nil
+                try save()
+            }
+            // Last: an app that ends before the answer asks again at the next launch.
+            UserDefaults.standard.set(all, forKey: "askedFor")
+        } catch { askProblem = error.localizedDescription }
     }
 
     /// Called at every launch: HealthKit forgets the observers of an app that ended.
@@ -261,6 +275,7 @@ final class Exporter {
             try await freePhone(folder)
             if history {
                 try await exportHistory(folder)
+                try await exportAdded(folder)
                 try await freePhone(folder)
             }
         } catch is CancellationError {
@@ -339,16 +354,21 @@ final class Exporter {
         let day = try await reader.day(start, end, zone: calendar.timeZone, without: off.union(skip))
         guard !day.isEmpty else { return false }
         let data = try await Task.detached { try day.encoded() }.value
-        try await write(data, "Metrics/\(Stamp.day(start, calendar.timeZone)).json", folder)
-        if day.data.metrics.contains(where: { $0.name == EventKind.electrocardiogram.name }) {
-            for (id, file) in try await reader.electrocardiograms(start, end, zone: calendar.timeZone) {
-                // The name holds the local time: the first one stays when the phone changes its time zone.
-                let path = ledger.curves[id] ?? "ECG/" + file.fileName
-                try await write(try await Task.detached { try file.encoded() }.value, path, folder)
-                ledger.curves[id] = path
-            }
-        }
+        try await write(data, Self.path(start, calendar.timeZone), folder)
+        try await exportCurves(day, start, end, calendar.timeZone, folder)
         return true
+    }
+
+    private static func path(_ day: Date, _ zone: TimeZone) -> String { "Metrics/\(Stamp.day(day, zone)).json" }
+
+    private func exportCurves(_ day: DayFile, _ start: Date, _ end: Date, _ zone: TimeZone, _ folder: Folder) async throws {
+        guard day.data.metrics.contains(where: { $0.name == EventKind.electrocardiogram.name }) else { return }
+        for (id, file) in try await reader.electrocardiograms(start, end, zone: zone) {
+            // The name holds the local time: the first one stays when the phone changes its time zone.
+            let path = ledger.curves[id] ?? "ECG/" + file.fileName
+            try await write(try await Task.detached { try file.encoded() }.value, path, folder)
+            ledger.curves[id] = path
+        }
     }
 
     /// From yesterday back to the first measure. It stops and goes on where it was.
@@ -378,6 +398,50 @@ final class Exporter {
         try save()
     }
 
+    /// Puts the measures of an update in the past days. Nothing else in a file changes: a day that is read again as a whole
+    /// gets the time zone and the choices of today.
+    private func exportAdded(_ folder: Folder) async throws {
+        let names = ledger.added, zone = TimeZone.current, calendar = Calendar.current
+        guard !names.isEmpty else { return }
+        let spans = try await reader.spans(of: names.subtracting(off))
+        if let first = spans.values.compactMap(\.first).min().map(calendar.startOfDay) {
+            var date = ledger.addedNext.flatMap(Self.date) ?? Self.date(Stamp.day(calendar.date(byAdding: .day, value: -1, to: .now)!, zone))!
+            while calendar.startOfDay(for: date) >= first {
+                let start = calendar.startOfDay(for: date), end = calendar.date(byAdding: .day, value: 1, to: start)!
+                let here = Set(spans.filter { $1[0] < end && $1[1] >= start }.keys)
+                date = calendar.date(byAdding: .day, value: -1, to: date)!
+                guard !here.isEmpty else { continue }
+                phase = .history(Stamp.day(start, zone))
+                try await complete(start, end, zone, with: here, folder)
+                ledger.addedNext = Stamp.day(date, zone)
+                try save()
+            }
+        }
+        ledger.added.subtract(names)
+        ledger.addedNext = nil
+        try save()
+    }
+
+    private func complete(_ start: Date, _ end: Date, _ zone: TimeZone, with names: Set<String>, _ folder: Folder) async throws {
+        try Task.checkCancellation()
+        let new = try await reader.day(start, end, zone: zone, without: Set(HealthReader.names).subtracting(names))
+        guard !new.isEmpty else { return }
+        let path = Self.path(start, zone)
+        let old = try await Task.detached { try folder.read(path).flatMap { try? JSONDecoder().decode(DayFile.self, from: $0) } }.value
+        guard let old else {
+            // A day that had nothing so far, or whose file is gone.
+            try await exportDay(start, folder)
+            return
+        }
+        // Reading it brought a copy to the phone.
+        if !folder.isOwn { ledger.onPhone.insert(path) }
+        try await write(try await Task.detached { try old.adding(new).encoded() }.value, path, folder)
+        try await exportCurves(new, start, end, zone, folder)
+    }
+
+    /// The past days are written, with every measure.
+    var isPastDone: Bool { ledger.historyDone && ledger.added.isEmpty }
+
     /// Noon of a day written `2026-06-01`, so that a change of clocks never moves it to another day.
     static func date(_ day: String) -> Date? {
         let parts = day.split(separator: "-").compactMap { Int($0) }
@@ -387,8 +451,8 @@ final class Exporter {
 
     /// 0 to 1, by days.
     var historyProgress: Double {
-        guard !ledger.historyDone else { return 1 }
-        guard let first = ledger.historyFirst.flatMap(Self.date), let next = ledger.historyNext.flatMap(Self.date) else { return 0 }
+        guard !isPastDone else { return 1 }
+        guard let first = ledger.historyFirst.flatMap(Self.date), let next = (ledger.historyDone ? ledger.addedNext : ledger.historyNext).flatMap(Self.date) else { return 0 }
         return min(1, max(0, Date.now.timeIntervalSince(next) / max(1, Date.now.timeIntervalSince(first))))
     }
 }

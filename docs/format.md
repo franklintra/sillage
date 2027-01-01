@@ -58,4 +58,4 @@ In a folder of iCloud Drive, the app removes its copy on the phone as soon as iC
 - A workout is written again for a day after its end, because the Watch sends the route and the last readings later.
 - Each run writes the last 3 days again, and once a day the last 14.
 - When you delete a workout in Apple Health, Sillage deletes its file. The file of an electrocardiogram stays.
-- When an update adds kinds of data, the app asks for them once and reads the past days again. A day that has none of them keeps the same file.
+- When an update adds kinds of data, the app asks for them once and adds them to the files of the past days. Nothing else in these files changes, also when the time zone or the chosen measures are not the same any more. A day that has none of them keeps the same file.
