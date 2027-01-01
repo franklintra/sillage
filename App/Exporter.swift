@@ -272,12 +272,14 @@ final class Exporter {
             try await exportWorkouts(folder)
             try await exportRecentDays(folder)
             ledger.lastRun = .now
-            try await freePhone(folder)
             if history {
+                // Next to each other: iCloud frees a few files a second, and the history must not wait for hundreds.
+                async let freed: Void = freePhone(folder)
                 try await exportHistory(folder)
                 try await exportAdded(folder)
-                try await freePhone(folder)
+                try await freed
             }
+            try await freePhone(folder)
         } catch is CancellationError {
         } catch Folder.Problem.gone {
             problem = .folder
@@ -390,7 +392,6 @@ final class Exporter {
                 return span[0] > midnight.addingTimeInterval(2 * 86400) || span[1] < midnight.addingTimeInterval(-86400)
             })
             if try await exportDay(date, folder, skip: skip) { ledger.days += 1 }
-            if ledger.days.isMultiple(of: 200) { try await freePhone(folder) }
             ledger.historyNext = Stamp.day(calendar.date(byAdding: .day, value: -1, to: date)!, zone)
             try save()
         }
