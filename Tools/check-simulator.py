@@ -13,6 +13,7 @@ import csv
 import datetime as dt
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 import gpxpy
@@ -106,7 +107,8 @@ def pdf(name):
         pictures.mkdir(parents=True, exist_ok=True)
         for number, page in enumerate(pypdfium2.PdfDocument(path), 1):
             page.render(scale=1.7).to_pil().save(pictures / f"{name}-{number:02}.png")
-    return pages, "\n".join(pages).replace("\xa0", " ").replace("\u202f", " ")
+    # A font joins "fi" in one sign, and French has its own spaces.
+    return pages, unicodedata.normalize("NFKC", "\n".join(pages))
 
 
 def near(what, got, want, by):
