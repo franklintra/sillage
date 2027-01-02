@@ -51,8 +51,9 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         # The folder "Sillage" in iCloud Drive. iCloud reads this again only when CFBundleVersion changes.
+        # Xcode fills in the values of this file and not its keys: a script puts the identifier in place of "container".
         NSUbiquitousContainers:
-          iCloud.$(APP_BUNDLE_ID):
+          container:
             NSUbiquitousContainerIsDocumentScopePublic: true
             NSUbiquitousContainerName: Sillage
             NSUbiquitousContainerSupportedFolderLevels: Any
@@ -60,6 +61,18 @@ targets:
         NSHealthUpdateUsageDescription: Only the test version writes made-up data, to check the export.
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [$(APP_BUNDLE_ID).refresh, $(APP_BUNDLE_ID).history]
+    postBuildScripts:
+      - name: Name the iCloud container
+        basedOnDependencyAnalysis: false
+        inputFiles: [$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)]
+        script: |
+          set -e
+          plist="$TARGET_BUILD_DIR/$INFOPLIST_PATH" list=:NSUbiquitousContainers
+          # Done already when Xcode kept the file of the last build.
+          if /usr/libexec/PlistBuddy -c "Print $list:container" "$plist" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Copy $list:container $list:iCloud.$APP_BUNDLE_ID" -c "Delete $list:container" "$plist"
+          fi
+          /usr/libexec/PlistBuddy -c "Print $list:iCloud.$APP_BUNDLE_ID:NSUbiquitousContainerName" "$plist"
   SillageWidgets:
     type: app-extension
     platform: iOS
