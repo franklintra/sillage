@@ -63,7 +63,7 @@ struct WidgetHealth: Sendable {
         // A unit or an option that does not fit the type ends the extension.
         guard type.is(compatibleWith: unit), isSum == (type.aggregationStyle == .cumulative) else { return nil }
         let collection = try await HKStatisticsCollectionQueryDescriptor(
-            predicate: .quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: start, end: end)),
+            predicate: try await PhoneCounts.shared.samples(type, start, end, store),
             options: isSum ? .cumulativeSum : .discreteAverage, anchorDate: start, intervalComponents: DateComponents(day: 1)
         ).result(for: store)
         var days: [MeasureSnapshot.Day] = []

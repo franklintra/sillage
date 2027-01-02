@@ -9,7 +9,7 @@ import WidgetKit
 /// What was written already. Kept in the app, never in the folder of the files.
 struct Ledger: Codable {
     /// Raised when the content of the files changes: everything is then read again, and the files that differ are written.
-    static let currentFormat = 3
+    static let currentFormat = 4
     var format = Ledger.currentFormat
     var anchor: Data?                       // where the last reading of the workouts stopped
     var files: [UUID: String] = [:]         // workout to file

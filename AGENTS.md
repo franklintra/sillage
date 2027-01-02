@@ -9,6 +9,6 @@ iPhone app that shows Apple Health and writes it as files. Read `docs/format.md`
 - The phrases of Siri are in `App/Intents/AppShortcuts.xcstrings`, written by hand: iOS reads them only from that catalog. Keep it in step with `SillageShortcuts`.
 - The same data must give the same bytes: no export date, no random value in a file.
 - Never delete or empty a file because HealthKit answered nothing. Without permission, or while the phone is locked, it also answers nothing.
-- `Shared/` is built into the app and into the widgets. A night has one rule (`SleepTime`), the heart rate of a workout too (`WorkoutHeart`), and the heart rates of the person have one place (`HeartSettings`), so that a screen, a widget and an export show the same number.
+- `Shared/` is built into the app and into the widgets. A night has one rule (`SleepTime`), the heart rate of a workout too (`WorkoutHeart`), and the heart rates of the person have one place (`HeartSettings`), steps and other counts of the iPhone are summed through `PhoneCounts`, so that a screen, a widget and an export show the same number.
 - No third-party package, no network call. Only MapKit loads its maps from Apple.
 - This repository is public: no personal data, team ID, device ID or real health data, in code, tests, pictures or commits.

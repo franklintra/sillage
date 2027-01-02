@@ -98,7 +98,7 @@ extension HealthReader {
         let from = scaled ? midnight : start
         let to = scaled ? StepCalendar(grain: .day, calendar: calendar).step(end).end : end
         let options: HKStatisticsOptions = adds ? .cumulativeSum : [.discreteAverage, .discreteMin, .discreteMax]
-        let predicate = HKSamplePredicate.quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: from, end: to))
+        let predicate = try await PhoneCounts.shared.samples(type, from, to, store)
         let size: DateComponents = switch steps.grain {
         case .raw, .minute: DateComponents(minute: 1)
         case .hour: DateComponents(hour: 1)

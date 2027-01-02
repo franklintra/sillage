@@ -196,13 +196,16 @@ struct HealthReader: Sendable {
 
     /// Amounts by the minute. HealthKit's own sum: an iPhone and a Watch that count the same steps count once.
     private func minutes(_ metric: Metric, _ type: HKQuantityType, _ unit: HKUnit, _ start: Date, _ end: Date, _ zone: TimeZone) async throws -> [Entry] {
-        let predicate = HKSamplePredicate.quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: start, end: end))
+        let predicate = try await PhoneCounts.shared.samples(type, start, end, store)
         let collection = try await HKStatisticsCollectionQueryDescriptor(
             predicate: predicate, options: [.cumulativeSum, .separateBySource], anchorDate: start, intervalComponents: DateComponents(minute: 1)
         ).result(for: store)
-        // Some apps write one amount for a whole day. Cut in minutes, it fills those where the phone counted
-        // nothing, and the minutes add up to more than the day. The total of the day is the right one.
-        let whole = try await HKStatisticsQueryDescriptor(predicate: predicate, options: .cumulativeSum).result(for: store)?.sumQuantity()?.doubleValue(for: unit) ?? 0
+        // Cut in minutes, a long amount fills those where the other device counted nothing, and the minutes add up to more
+        // than the day. The total of the day is the right one. It comes from a collection too: a plain sum would count
+        // in full an amount that began the day before.
+        let whole = try await HKStatisticsCollectionQueryDescriptor(
+            predicate: predicate, options: .cumulativeSum, anchorDate: start, intervalComponents: DateComponents(day: 1)
+        ).result(for: store).statistics(for: start)?.sumQuantity()?.doubleValue(for: unit) ?? 0
         var sum = 0.0
         collection.enumerateStatistics(from: start, to: end.addingTimeInterval(-1)) { statistics, _ in
             sum += statistics.sumQuantity()?.doubleValue(for: unit) ?? 0

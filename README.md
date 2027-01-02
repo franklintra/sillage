@@ -30,7 +30,7 @@ The app is in English and in French. The units are metric.
 
 - **It makes nothing up.** When a sensor stops, the file has a hole. A reading is held for 15 seconds at most.
 - **It does not mix devices.** A workout holds only the readings of the app that recorded it.
-- **Steps count once.** An iPhone and a Watch that count the same steps do not add up: the sums are those of Apple Health.
+- **Steps count once.** An iPhone and a Watch that count the same steps do not add up. Apple Health adds the steps that WHOOP writes once for a whole day to those of the iPhone: Sillage leaves them out.
 - **It writes only what changed.** The same data always gives the same bytes, so your sync and your backups stay quiet.
 
 ## What it does not do
