@@ -51,7 +51,7 @@ Each one is a file, `ECG/<local date>-<local time>.json`:
 
 ## On the iPhone
 
-In a folder of iCloud Drive, the app removes its copy on the phone as soon as iCloud has the file. What the app wrote before a folder was chosen moves there, and the app keeps nothing.
+The files go to the folder Sillage of iCloud Drive, which belongs to the app, or to the folder that you chose. In iCloud Drive, the app removes its copy on the phone as soon as iCloud has the file. Without iCloud and without a chosen folder, the files wait in the app. They move out as soon as there is a folder, and the app keeps nothing.
 
 ## When files change
 

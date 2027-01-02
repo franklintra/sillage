@@ -1,6 +1,6 @@
 # Sillage
 
-Sillage is an iPhone app for your Apple Health data. It shows your measures, your workouts and your training. It makes reports and tables on demand. It also writes every workout and every day as files in a folder you choose. New data follows on its own, also when the app is closed.
+Sillage is an iPhone app for your Apple Health data. It shows your measures, your workouts and your training. It makes reports and tables on demand. It also writes every workout and every day as files in iCloud Drive. New data follows on its own, also when the app is closed.
 
 It is free and open source. It has no server, no account and no analytics. Only the maps of your routes load from the network, from Apple.
 
@@ -12,7 +12,7 @@ It is free and open source. It has no server, no account and no analytics. Only 
 - **Training**: the load of each day, your fitness, fatigue and form, the time per week and per sport, and your years compared.
 - **Workouts**: the list by month with search and filters. Each workout has its route coloured by speed, its charts, heart rate zones, splits and laps.
 - **Export**: a PDF report with charts, or Excel, CSV, JSON, Markdown, GPX, TCX and FIT files. You choose the period, the step (from every reading to years) and the measures, and you can keep your choices as a preset. [docs/exports.md](docs/exports.md) describes the files.
-- **Sync**: the files below, in your folder, always up to date. In iCloud Drive, they do not stay on the phone.
+- **Sync**: the files below, always up to date, in the folder Sillage of your iCloud Drive or in another folder that you choose. In iCloud Drive, they do not stay on the phone.
 - **Shortcuts and Siri**: export your health data, export the last workout, or sync now.
 - **Widgets**: a measure, the last workout, and your form.
 
@@ -54,7 +54,9 @@ Sillage is not on the App Store. You build it yourself. You need a Mac with Xcod
    DEVELOPMENT_TEAM = ABCDE12345
    ```
 4. Run `xcodegen generate`, then `open Sillage.xcodeproj`, and run it on your iPhone.
-5. In the app, allow Apple Health, then tap **Folder** and choose a folder.
+5. In the app, allow Apple Health.
+
+The folder Sillage in iCloud Drive needs the container `iCloud.<your identifier>` and a paid Apple developer account. Xcode makes the container when it signs the app. With a free account, remove the three iCloud keys from `Entitlements/Sillage.entitlements`, then tap **Folder** in the app and choose a folder.
 
 The first export reads your whole history. Keep the app open, or let it go on while the iPhone charges.
 

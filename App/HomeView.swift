@@ -14,17 +14,30 @@ struct HomeView: View {
                 Section {
                     Button { choosing = true } label: {
                         LabeledContent {
-                            Text(exporter.folderChosen ? "Chosen" : "To choose").foregroundStyle(.secondary)
+                            Group {
+                                switch exporter.place {
+                                case .iCloud: Text(verbatim: "iCloud Drive › Sillage")
+                                case .chosen: Text("Chosen")
+                                case .phone: Text("To choose")
+                                }
+                            }.foregroundStyle(.secondary)
                         } label: { Label("Folder", systemImage: "folder") }
                     }
                     .foregroundStyle(.primary)
+                    if exporter.place == .chosen {
+                        Button("Use the Sillage folder in iCloud Drive") { Task { await exporter.useOwnFolder() } }
+                    }
                     NavigationLink { MeasuresView() } label: {
                         LabeledContent {
                             Text("\(HealthReader.measureTypes.count - exporter.off.count)")
                         } label: { Label("Measures", systemImage: "waveform.path.ecg") }
                     }
                 } footer: {
-                    Text("Choose a folder in iCloud Drive: the files go there, and their copy on this iPhone is removed once iCloud has them. Workouts are FIT files, and each day of measures is a JSON file.")
+                    if exporter.place == .phone {
+                        Text("iCloud Drive is off for Sillage. Turn it on in Settings, or choose a folder. Until then, the files wait on this iPhone.")
+                    } else {
+                        Text("The copy of a file on this iPhone is removed once iCloud has it. Workouts are FIT files, and each day of measures is a JSON file.")
+                    }
                 }
                 if exporter.asked {
                     Section {
@@ -52,7 +65,7 @@ struct HomeView: View {
                 Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
                     .font(.largeTitle).foregroundStyle(.tint).accessibilityHidden(true)
                 Text("Your health data, as files you own").font(.title2.bold())
-                Text("Sillage reads Apple Health and writes each workout and each day in a folder of your choice. New data follows on its own.")
+                Text("Sillage reads Apple Health and writes each workout and each day as files in iCloud Drive. New data follows on its own.")
                     .foregroundStyle(.secondary)
                 Button { Task { await exporter.authorize() } } label: {
                     Text("Allow Apple Health").frame(maxWidth: .infinity)
@@ -70,7 +83,7 @@ struct HomeView: View {
             LabeledContent("Last export") {
                 if let last = exporter.ledger.lastRun { Text(last, format: .dateTime.day().month().hour().minute()) } else { Text("Not yet") }
             }
-            if exporter.folderChosen, !exporter.ledger.onPhone.isEmpty {
+            if exporter.place != .phone, !exporter.ledger.onPhone.isEmpty {
                 LabeledContent("Waiting for iCloud", value: exporter.ledger.onPhone.count.formatted())
             }
             switch exporter.phase {

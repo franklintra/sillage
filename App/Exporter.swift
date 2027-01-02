@@ -6,10 +6,10 @@ import SillageKit
 import UIKit
 import WidgetKit
 
-/// What was written already. Kept in the app, never in the chosen folder.
+/// What was written already. Kept in the app, never in the folder of the files.
 struct Ledger: Codable {
     /// Raised when the content of the files changes: everything is then read again, and the files that differ are written.
-    static let currentFormat = 2
+    static let currentFormat = 3
     var format = Ledger.currentFormat
     var anchor: Data?                       // where the last reading of the workouts stopped
     var files: [UUID: String] = [:]         // workout to file
@@ -66,7 +66,7 @@ final class Exporter {
     private var isAsking = false
     private(set) var ledger = Ledger()
     private(set) var asked = UserDefaults.standard.bool(forKey: "asked")
-    private(set) var folderChosen = Folder.isChosen
+    private(set) var place = Folder.expected
     var off: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "off") ?? []) {
         didSet { UserDefaults.standard.set(off.sorted(), forKey: "off") }
     }
@@ -158,12 +158,19 @@ final class Exporter {
 
     func choose(_ url: URL) async {
         do {
-            let first = !Folder.isChosen
+            let first = place == .phone
             try Folder.choose(url)
-            folderChosen = true
-            // What the app kept for itself moves there. From one chosen folder to another, all is written again.
+            place = .chosen
+            // What the app kept for itself moves there. From one folder to another, all is written again.
             if first { await sync() } else { await startOver() }
         } catch { problem = .folder }
+    }
+
+    /// Back to the folder of the app in iCloud Drive.
+    func useOwnFolder() async {
+        Folder.forget()
+        place = Folder.expected
+        await startOver()
     }
 
     /// Writes everything again, in the folder as it is now.
@@ -227,7 +234,7 @@ final class Exporter {
         if !folder.isOwn { ledger.onPhone.insert(path) }
     }
 
-    /// Into the chosen folder, what was written before there was one. The app keeps nothing.
+    /// Into the folder, what was written before there was one. The app keeps nothing.
     private func moveOut(_ folder: Folder) async throws {
         guard !folder.isOwn else { return }
         for old in [Folder.own, Folder.former] {
@@ -268,8 +275,15 @@ final class Exporter {
 
     private func run(history: Bool) async {
         do {
+            if await Task.detached(operation: { Folder.isReplaced() }).value {
+                // In this order: an app that ends in between does it once more.
+                ledger = Ledger()
+                try save()
+                Folder.forget()
+            }
             let folder = try await Task.detached { try Folder.open() }.value
             defer { folder.close() }
+            place = folder.place
             problem = nil
             if ledger.format != Ledger.currentFormat {
                 (ledger.anchor, ledger.historyNext, ledger.historyFirst, ledger.historyDone, ledger.days) = (nil, nil, nil, false, 0)

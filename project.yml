@@ -14,7 +14,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_COMPILATION_MODE: singlefile
     CODE_SIGN_STYLE: Automatic
@@ -50,7 +50,13 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSHealthShareUsageDescription: Sillage reads your workouts and measures to show them and to write them as files in the folder you choose. It has no server.
+        # The folder "Sillage" in iCloud Drive. iCloud reads this again only when CFBundleVersion changes.
+        NSUbiquitousContainers:
+          iCloud.$(APP_BUNDLE_ID):
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: Sillage
+            NSUbiquitousContainerSupportedFolderLevels: Any
+        NSHealthShareUsageDescription: Sillage reads your workouts and measures to show them and to write them as files in your iCloud Drive or in the folder you choose. It has no server.
         NSHealthUpdateUsageDescription: Only the test version writes made-up data, to check the export.
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [$(APP_BUNDLE_ID).refresh, $(APP_BUNDLE_ID).history]

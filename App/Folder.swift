@@ -1,13 +1,34 @@
 import Foundation
 
-/// Where the files go: a folder the person chose, in iCloud Drive or elsewhere. Until then, they wait
-/// in the app, where the Files app does not show them.
+/// Where the files go: the folder of the app in iCloud Drive, or another one that the person chose.
+/// Without iCloud and without a choice, they wait in the app, where the Files app does not show them.
 struct Folder: Sendable {
     private static let key = "folder"
 
     enum Problem: Error { case gone }
+    enum Place { case phone, iCloud, chosen }
 
-    static var isChosen: Bool { UserDefaults.standard.data(forKey: key) != nil }
+    /// A quick guess for the screen. `open()` knows for sure, but it can take seconds.
+    static var expected: Place {
+        if UserDefaults.standard.data(forKey: key) != nil { return .chosen }
+        return FileManager.default.ubiquityIdentityToken == nil ? .phone : .iCloud
+    }
+
+    /// The folder "Sillage" that iCloud Drive shows with the icon of the app. nil without an iCloud account, with
+    /// iCloud Drive turned off for the app, or in a build without the container. Never on the main thread.
+    private static func container() -> URL? {
+        FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appending(path: "Documents")
+    }
+
+    /// The first versions had no folder of their own: one named Sillage was made by hand in iCloud Drive and chosen.
+    /// The folder of the app takes its place. Any other choice stays.
+    static func isReplaced() -> Bool {
+        var stale = false
+        guard let bookmark = UserDefaults.standard.data(forKey: key),
+              let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale),
+              url.pathComponents.suffix(2) == ["com~apple~CloudDocs", "Sillage"] else { return false }
+        return container() != nil
+    }
 
     static func choose(_ url: URL) throws {
         guard url.startAccessingSecurityScopedResource() else { throw Problem.gone }
@@ -18,28 +39,28 @@ struct Folder: Sendable {
     static func forget() { UserDefaults.standard.removeObject(forKey: key) }
 
     let root: URL
-    private let scoped: Bool
+    let place: Place
 
     /// Ready to write in. Call `close()` at the end. It throws when the chosen folder is gone, rather
     /// than write somewhere the person does not look.
     static func open() throws -> Folder {
         guard let bookmark = UserDefaults.standard.data(forKey: key) else {
-            return own
+            return container().map { Folder(root: $0, place: .iCloud) } ?? own
         }
         var stale = false
         let url = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
         guard url.startAccessingSecurityScopedResource() else { throw Problem.gone }
         if stale, let fresh = try? url.bookmarkData() { UserDefaults.standard.set(fresh, forKey: key) }
-        return Folder(root: url, scoped: true)
+        return Folder(root: url, place: .chosen)
     }
 
-    func close() { if scoped { root.stopAccessingSecurityScopedResource() } }
+    func close() { if place == .chosen { root.stopAccessingSecurityScopedResource() } }
 
-    /// Where the files wait until the person chooses a folder.
-    static let own = Folder(root: URL.applicationSupportDirectory.appending(path: "Waiting"), scoped: false)
+    /// Where the files wait while there is no folder.
+    static let own = Folder(root: URL.applicationSupportDirectory.appending(path: "Waiting"), place: .phone)
     /// Where version 0.1 kept them, in sight of the Files app.
-    static let former = Folder(root: URL.documentsDirectory, scoped: false)
-    var isOwn: Bool { !scoped }
+    static let former = Folder(root: URL.documentsDirectory, place: .phone)
+    var isOwn: Bool { place == .phone }
 
     /// It never reads the old file: one that is only in iCloud would be downloaded for nothing.
     func write(_ data: Data, to path: String) throws {

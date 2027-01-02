@@ -661,16 +661,6 @@
         }
       }
     },
-    "Choose a folder in iCloud Drive: the files go there, and their copy on this iPhone is removed once iCloud has them. Workouts are FIT files, and each day of measures is a JSON file.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisis un dossier dans iCloud Drive : les fichiers y vont, et leur copie sur cet iPhone s’efface une fois qu’iCloud les a. Les séances sont des fichiers FIT, et chaque jour de mesures est un fichier JSON."
-          }
-        }
-      }
-    },
     "Choose the cards": {
       "localizations": {
         "fr": {
@@ -2451,12 +2441,12 @@
         }
       }
     },
-    "Sillage reads Apple Health and writes each workout and each day in a folder of your choice. New data follows on its own.": {
+    "Sillage reads Apple Health and writes each workout and each day as files in iCloud Drive. New data follows on its own.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sillage lit Apple Santé et écrit chaque séance et chaque jour dans le dossier de ton choix. Les nouvelles données suivent toutes seules."
+            "value": "Sillage lit Apple Santé et écrit chaque séance et chaque jour en fichiers dans iCloud Drive. Les nouvelles données suivent toutes seules."
           }
         }
       }
@@ -2777,6 +2767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tennis"
+          }
+        }
+      }
+    },
+    "The copy of a file on this iPhone is removed once iCloud has it. Workouts are FIT files, and each day of measures is a JSON file.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La copie d’un fichier sur cet iPhone s’efface une fois qu’iCloud l’a. Les séances sont des fichiers FIT, et chaque jour de mesures est un fichier JSON."
           }
         }
       }
@@ -3107,6 +3107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "En hausse de %1$@ par rapport aux %2$lld jours d’avant"
+          }
+        }
+      }
+    },
+    "Use the Sillage folder in iCloud Drive": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser le dossier Sillage d’iCloud Drive"
           }
         }
       }
@@ -4527,6 +4537,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "inquiet"
+          }
+        }
+      }
+    },
+    "iCloud Drive is off for Sillage. Turn it on in Settings, or choose a folder. Until then, the files wait on this iPhone.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Drive est coupé pour Sillage. Active-le dans Réglages, ou choisis un dossier. D’ici là, les fichiers attendent sur cet iPhone."
           }
         }
       }
